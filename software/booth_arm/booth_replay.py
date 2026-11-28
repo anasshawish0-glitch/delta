@@ -1,6 +1,7 @@
 # Booth loop for two LeRobot recordings (build, then take apart), with a watchdog.
 #
 #   python booth_replay.py --build build106 --unbuild build108
+#   python booth_replay.py --build build106 --unbuild build108 --pause-before 11   (stops holding block 11)
 #
 # It plays the recordings itself (like lerobot-replay) and compares the arm with what it did while you
 # recorded. If a block is missing from the gripper, the arm gets stuck, or the connection drops, it stops at
@@ -71,12 +72,14 @@ class Recording:
         self.sgn = float(np.sign(np.median(diff[big]))) if big.any() else 0.0
         hold = big & (np.sign(diff) == self.sgn) if self.sgn else np.zeros(len(diff), bool)
         self.hold = np.zeros(len(diff), bool)
+        self.grasps = []                 # (start, end) frame of every block it carries, in order
         i = 0
         while i < len(hold):
             if hold[i]:
                 j = i
                 while j < len(hold) and hold[j]: j += 1
-                if j - i >= 0.5 * self.fps: self.hold[i + self.w:j - self.w] = True
+                if j - i >= 0.5 * self.fps:
+                    self.hold[i + self.w:j - self.w] = True; self.grasps.append((i, j))
                 i = j
             else: i += 1
         # the gripper's most open position, to let go after a problem
@@ -117,13 +120,27 @@ class Arm:
         try: self.robot.disconnect()
         except Exception: pass
 
-def play(arm, rec):
+def pause(arm, rec, i, block, secs):
+    """hold still with the block before putting it down; Enter (or secs) to go on. Returns the time it took."""
+    t = time.perf_counter()
+    arm.send(rec.names, rec.act[i])
+    if secs <= 0 and sys.stdin is not None and sys.stdin.isatty():
+        log(f"PAUSED before putting down block {block}: press Enter to go on")
+        input()
+    else:
+        secs = secs if secs > 0 else 10
+        log(f"PAUSED before putting down block {block} for {secs}s"); time.sleep(secs)
+    log("going on")
+    return time.perf_counter() - t
+
+def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0):
     names = rec.names
     now = arm.wake(names)
     arm.glide(names, now, rec.act[0], 30.0)                    # smoothly to where the recording starts
     miss = block = 0
     t0 = time.perf_counter()
     for i in range(len(rec.act)):
+        if i == pause_at: t0 += pause(arm, rec, i, pause_block, pause_secs)
         arm.send(names, rec.act[i])
         live = arm.read(names)
         lo, hi = max(0, i - rec.w), min(len(rec.act), i + rec.w + 1)
@@ -163,16 +180,25 @@ def main():
     ap.add_argument("--build", required=True); ap.add_argument("--unbuild", required=True)
     ap.add_argument("--port", default="auto", help="auto, COM11, /dev/ttyACM0, ..."); ap.add_argument("--id", default="white_arm")
     ap.add_argument("--wait", type=int, default=PROBLEM_WAIT, help="seconds to put the blocks back after a problem")
+    ap.add_argument("--pause-before", type=int, default=0, help="during the build, stop holding this block before putting it down")
+    ap.add_argument("--pause-lead", type=float, default=1.5, help="seconds before it lets go of that block")
+    ap.add_argument("--pause-secs", type=float, default=0, help="pause length; 0 = until Enter (10 s without a keyboard)")
     a = ap.parse_args()
     build, unbuild = Recording(a.build), Recording(a.unbuild)
     for r in (build, unbuild):
-        log(f"{r.name}: {len(r.act) / r.fps:.0f}s, gripper check on {r.hold.mean() * 100:.0f}% of it")
+        log(f"{r.name}: {len(r.act) / r.fps:.0f}s, {len(r.grasps)} blocks carried, gripper check on {r.hold.mean() * 100:.0f}% of it")
+    pause_at = None
+    if a.pause_before:
+        if not 1 <= a.pause_before <= len(build.grasps): sys.exit(f"{build.name} carries only {len(build.grasps)} blocks")
+        start, end = build.grasps[a.pause_before - 1]
+        pause_at = max(start, end - int(a.pause_lead * build.fps))
+        log(f"will pause holding block {a.pause_before} at {pause_at / build.fps:.1f}s (it lets go at {end / build.fps:.1f}s)")
     arm = Arm(a.port, a.id); arm.connect()
     fails = rounds = 0
     try:
         while True:
             try:
-                log("build"); play(arm, build); arm.rest(); time.sleep(SHOW_PAUSE)
+                log("build"); play(arm, build, pause_at, a.pause_before, a.pause_secs); arm.rest(); time.sleep(SHOW_PAUSE)
                 log("take apart"); play(arm, unbuild); arm.rest()
                 rounds += 1; fails = 0; log(f"round {rounds} done"); time.sleep(REST_PAUSE)
             except Problem as e:
