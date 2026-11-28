@@ -226,9 +226,9 @@ class Arm:
         try: self.robot.disconnect()
         except Exception: pass
 
-def pause(arm, rec, i, block, secs, lead):
+def pause(arm, rec, i, block, secs, lead, grace=0):
     """hold still with the block before putting it down; arrows nudge it, Enter (or secs) to go on.
-    Returns the time it took."""
+    grace > 0: goes on by itself after grace seconds if no key is pressed. Returns the time it took."""
     t = time.perf_counter()
     arm.send(rec.names, rec.act[i] + rec.off[i])
     if secs <= 0 and sys.stdin is not None and sys.stdin.isatty():
@@ -239,11 +239,17 @@ def pause(arm, rec, i, block, secs, lead):
         gopen = -rec.sgn if rec.sgn else 1.0                     # gripper direction that opens it
         log(f"PAUSED before putting down block {block}: arrows (or a d w s) = move it a little, o / c = open / close the jaw, Enter = go on")
         if down is None: log("   (up / down not available for this block: it did not move just before letting go)")
+        if grace > 0: log(f"   goes on by itself in {grace:g}s if you press nothing")
         arm.send(rec.names, rec.act[i] + v)
         keys = KEYS or Keys().__enter__()
         try:
+            touched = False
             while True:
                 k = keys.get()
+                if k is None:
+                    if grace > 0 and not touched and time.perf_counter() - t >= grace: break
+                    time.sleep(0.02); continue
+                touched = True
                 if k == "\r": break
                 moved = True
                 if k in ("left", "a"): v[jp] -= NUDGE
@@ -259,7 +265,8 @@ def pause(arm, rec, i, block, secs, lead):
                 time.sleep(0.02)
         finally:
             if keys is not KEYS: keys.__exit__()
-        if np.abs(v).max() > 1e-6 or block in rec.fixes:
+        if not touched: log("   nothing pressed")
+        elif np.abs(v).max() > 1e-6 or block in rec.fixes:
             rec.set_fix(block, v, lead); save_fix(rec.name, block, rec.as_dict(v), lead)
             shown = {k: round(x, 1) for k, x in rec.as_dict(v).items()}
             log(f"saved: {rec.name} block {block} {shown} (used every time from now on)")
@@ -275,21 +282,21 @@ def upcoming(rec, i):
         if end > i: return b, (end - i) / rec.fps
     return None, 0.0
 
-def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0, pause_lead=0.8):
+def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0, pause_lead=0.8, pause_grace=0):
     names = rec.names
     now = arm.wake(names)
     arm.glide(names, now, rec.act[0], 30.0)                    # smoothly to where the recording starts
     miss = block = 0
     t0 = time.perf_counter()
     for i in range(len(rec.act)):
-        if i == pause_at: t0 += pause(arm, rec, i, pause_block, pause_secs, pause_lead)
+        if i == pause_at: t0 += pause(arm, rec, i, pause_block, pause_secs, pause_lead, pause_grace)
         elif KEYS is not None and KEYS.get() in ("\r", " "):          # Enter: pause right here
             b, lead = upcoming(rec, i)
             if b: t0 += pause(arm, rec, i, b, 0, lead)
             else:
-                log("PAUSED: Enter = go on")
+                log("PAUSED: Enter = go on"); tp = time.perf_counter()
                 while KEYS.get() not in ("\r", " "): time.sleep(0.02)
-                log("going on")
+                log("going on"); t0 += time.perf_counter() - tp
         arm.send(names, rec.act[i] + rec.off[i])
         live = arm.read(names)
         lo, hi = max(0, i - rec.w), min(len(rec.act), i + rec.w + 1)
@@ -334,6 +341,7 @@ def main():
     ap.add_argument("--start", choices=["build", "unbuild"], default="build", help="unbuild: the house is already built, take it apart first")
     ap.add_argument("--pause-lead", type=float, default=0.8, help="seconds before it lets go of that block")
     ap.add_argument("--pause-secs", type=float, default=0, help="pause length; 0 = until Enter (10 s without a keyboard)")
+    ap.add_argument("--pause-grace", type=float, default=3, help="the --pause-before stop goes on by itself after this many seconds if no key is pressed; 0 = wait for Enter")
     a = ap.parse_args()
     build, unbuild = Recording(a.build), Recording(a.unbuild)
     for r in (build, unbuild):
@@ -346,8 +354,8 @@ def main():
         start, end = prec.grasps[a.pause_before - 1]
         pause_at = max(start, end - int(a.pause_lead * prec.fps))
         log(f"will pause in {prec.name} holding block {a.pause_before} at {pause_at / prec.fps:.1f}s (it lets go at {end / prec.fps:.1f}s)")
-    pb = (pause_at, a.pause_before, a.pause_secs, a.pause_lead) if a.pause_in == "build" else (None, 0, 0)
-    pu = (pause_at, a.pause_before, a.pause_secs, a.pause_lead) if a.pause_in == "unbuild" else (None, 0, 0)
+    pb = (pause_at, a.pause_before, a.pause_secs, a.pause_lead, a.pause_grace) if a.pause_in == "build" else (None, 0, 0)
+    pu = (pause_at, a.pause_before, a.pause_secs, a.pause_lead, a.pause_grace) if a.pause_in == "unbuild" else (None, 0, 0)
     first = True
     global KEYS
     if sys.stdin is not None and sys.stdin.isatty():
