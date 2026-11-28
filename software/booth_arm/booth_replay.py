@@ -4,9 +4,10 @@
 #   python booth_replay.py --build build106 --unbuild build108 --pause-before 11   (stops holding block 11)
 #   ... --start unbuild --pause-in unbuild --pause-before 11   (house already built: take it apart first,
 #       stop holding the 11th block it takes away)
-# Run from a terminal, Enter pauses it at any moment (otherwise it just goes on). While paused, a / d turn the
-# base (shoulder_pan) a little one way or the other, and Enter goes on. The nudge belongs to the block it is
-# carrying (or about to pick up), is saved in booth_fixes.json and is used every time that block is put down.
+# Run from a terminal, Enter pauses it at any moment (otherwise it just goes on). While paused the arrow keys
+# (or a / d / w / s) move the gripper: left / right turn the base, up / down raise or lower it the way you
+# lowered that block while recording. Enter goes on. The nudge belongs to the block it is carrying (or about
+# to pick up), is saved in booth_fixes.json and is used every time that block is put down from then on.
 #
 # It plays the recordings itself (like lerobot-replay) and compares the arm with what it did while you
 # recorded. If a block is missing from the gripper, the arm gets stuck, or the connection drops, it stops at
@@ -30,21 +31,24 @@ MISS_TIME, BLOCK_TIME = 0.3, 1.0   # how long a difference must last
 HOME_SPEED = 15.0      # deg/s when folding after a problem
 HEADLESS_WAIT = 300    # s instead of "press Enter" when nobody can type (Raspberry Pi service)
 FIXES = Path(__file__).with_name("booth_fixes.json")
-NUDGE = 0.5            # degrees per a / d press
+NUDGE = 0.5            # degrees per key press (the biggest joint, for up / down)
 FIX_JOINT = "shoulder_pan"
+LIFT_JOINTS = ("shoulder_lift", "elbow_flex", "wrist_flex")
 RAMP_IN, FADE_OUT = 0.5, 1.0   # s: a nudge comes in before the pause point and goes after it lets go
 
 def load_fixes():
     try: return json.loads(FIXES.read_text())
     except (OSError, ValueError): return {}
 
-def save_fix(rec_name, block, offset, lead):
+def save_fix(rec_name, block, offsets, lead):
+    """offsets: {joint name: degrees}"""
     fixes = load_fixes()
-    fixes.setdefault(rec_name, {})[str(block)] = {"joint": FIX_JOINT, "offset": round(offset, 2), "lead": round(lead, 2)}
+    fixes.setdefault(rec_name, {})[str(block)] = {"offsets": {k: round(float(v), 2) for k, v in offsets.items() if abs(v) > 1e-6},
+                                                  "lead": round(lead, 2)}
     try: FIXES.write_text(json.dumps(fixes, indent=1))
     except OSError as e: log(f"could not save the fix ({e})")
 
-KEYS = None           # set when it runs in a terminal: Enter pauses, a / d nudge
+KEYS = None           # set when it runs in a terminal: Enter pauses, arrows nudge
 
 class Keys:
     """single key presses without Enter (Windows console or a Linux terminal)"""
@@ -56,13 +60,24 @@ class Keys:
             self.fd = sys.stdin.fileno(); self.old = termios.tcgetattr(self.fd); tty.setcbreak(self.fd)
         return self
     def get(self):
+        """'\r', 'up', 'down', 'left', 'right', a letter, or None"""
         if os.name == "nt":
             if not self.m.kbhit(): return None
             k = self.m.getwch()
+            if k in ("\x00", "\xe0"):
+                return {"H": "up", "P": "down", "K": "left", "M": "right"}.get(self.m.getwch())
         else:
-            import select
-            if not select.select([sys.stdin], [], [], 0)[0]: return None
-            k = sys.stdin.read(1)
+            import select                         # read the terminal directly: arrows come as ESC [ A/B/C/D
+            if not select.select([self.fd], [], [], 0)[0]: return None
+            b = os.read(self.fd, 8).decode(errors="ignore")
+            if not b: return None
+            if b[0] == "\x1b":
+                seq = b[1:3]
+                if len(seq) < 2 and select.select([self.fd], [], [], 0.05)[0]:
+                    seq += os.read(self.fd, 8).decode(errors="ignore")
+                return {"[A": "up", "[B": "down", "[C": "right", "[D": "left", "OA": "up", "OB": "down",
+                        "OC": "right", "OD": "left"}.get(seq[:2])
+            k = b[0]
         return "\r" if k in "\r\n" else k.lower()
     def __exit__(self, *a):
         if os.name != "nt":
@@ -129,24 +144,46 @@ class Recording:
         self.open_g = float(np.percentile(self.act[:, self.g], 98 if self.sgn > 0 else 2)) if self.sgn else None
         # saved nudges (booth_fixes.json): added on top of the recording around where a block is put down
         self.off = np.zeros_like(self.act); self.fixes = {}
-        for b, f in load_fixes().get(name, {}).items(): self.set_fix(int(b), f["offset"], f.get("lead", 1.5), f.get("joint", FIX_JOINT))
+        for b, f in load_fixes().get(name, {}).items():
+            offs = f.get("offsets") or {f.get("joint", FIX_JOINT): f.get("offset", 0.0)}    # older files: one joint
+            self.set_fix(int(b), self.vec(offs), f.get("lead", 1.5))
+
+    def vec(self, offsets):
+        v = np.zeros(len(self.names))
+        for jn, o in offsets.items():
+            j = next((k for k, nm in enumerate(self.names) if jn in nm), None)
+            if j is not None: v[j] += o
+        return v
+
+    def as_dict(self, v): return {nm.split(".")[0]: float(x) for nm, x in zip(self.names, v) if abs(x) > 1e-6}
+
+    def down_dir(self, block):
+        """one key press of 'down' for this block: the way the arm moved just before letting go of it while you
+        recorded (you lowered the block onto its spot), scaled so the biggest joint moves NUDGE degrees"""
+        if not 1 <= block <= len(self.grasps): return None
+        end = self.grasps[block - 1][1]
+        J = [k for k, nm in enumerate(self.names) if any(x in nm for x in LIFT_JOINTS)]
+        for secs in (0.5, 1.0, 1.5):
+            d = self.act[end, J] - self.act[max(0, end - int(secs * self.fps)), J]
+            if np.abs(d).max() >= 2.0:
+                v = np.zeros(len(self.names)); v[J] = d / np.abs(d).max() * NUDGE; return v
+        return None
 
     def fix_frame(self, block, lead):
         start, end = self.grasps[block - 1]
         return max(start, end - int(lead * self.fps)), end
 
-    def set_fix(self, block, offset, lead, joint=FIX_JOINT):
+    def set_fix(self, block, v, lead):
+        """v: offset per joint (degrees) for this block, blended in around where it is put down"""
         if not 1 <= block <= len(self.grasps): return
-        self.fixes[(block, joint)] = (offset, lead)
+        self.fixes[block] = (np.asarray(v, dtype=float), lead)
         self.off[:] = 0
         n = len(self.act); idx = np.arange(n)
-        for (b, jn), (o, ld) in self.fixes.items():
-            j = next((k for k, nm in enumerate(self.names) if jn in nm), None)
-            if j is None: continue
+        for b, (o, ld) in self.fixes.items():
             p, end = self.fix_frame(b, ld)
             r0, r1 = p - RAMP_IN * self.fps, end + FADE_OUT * self.fps
             w = np.clip(np.minimum((idx - r0) / max(1, p - r0), (r1 - idx) / max(1, r1 - end)), 0, 1)
-            self.off[:, j] += o * w * w * (3 - 2 * w)
+            self.off += np.outer(w * w * (3 - 2 * w), o)
 
     def pose(self, i): return {n: float(v) for n, v in zip(self.names, self.act[i])}
 
@@ -184,29 +221,39 @@ class Arm:
         except Exception: pass
 
 def pause(arm, rec, i, block, secs, lead):
-    """hold still with the block before putting it down; a / d nudge the base, Enter (or secs) to go on.
+    """hold still with the block before putting it down; arrows nudge it, Enter (or secs) to go on.
     Returns the time it took."""
     t = time.perf_counter()
     arm.send(rec.names, rec.act[i] + rec.off[i])
     if secs <= 0 and sys.stdin is not None and sys.stdin.isatty():
-        j = next(k for k, nm in enumerate(rec.names) if FIX_JOINT in nm)
-        offset = rec.fixes.get((block, FIX_JOINT), (0.0, lead))[0]
-        log(f"PAUSED before putting down block {block}: a / d = turn the base a little, Enter = go on (now {offset:+.1f} deg)")
+        jp = next(k for k, nm in enumerate(rec.names) if FIX_JOINT in nm)
+        v = rec.fixes[block][0].copy() if block in rec.fixes else np.zeros(len(rec.names))
+        down = rec.down_dir(block)
+        pan, steps = v[jp], 0
+        log(f"PAUSED before putting down block {block}: arrows (or a d w s) = move it a little, Enter = go on")
+        if down is None: log("   (up / down not available for this block: it did not move just before letting go)")
+        arm.send(rec.names, rec.act[i] + v)
         keys = KEYS or Keys().__enter__()
         try:
             while True:
                 k = keys.get()
                 if k == "\r": break
-                if k in ("a", "d"):
-                    offset += NUDGE if k == "d" else -NUDGE
-                    pose = rec.act[i].copy(); pose[j] += offset; arm.send(rec.names, pose)
-                    print(f"   base nudge {offset:+.1f} deg", flush=True)
+                moved = True
+                if k in ("left", "a"): v[jp] -= NUDGE
+                elif k in ("right", "d"): v[jp] += NUDGE
+                elif k in ("up", "w") and down is not None: v -= down; steps -= 1
+                elif k in ("down", "s") and down is not None: v += down; steps += 1
+                else: moved = False
+                if moved:
+                    arm.send(rec.names, rec.act[i] + v)
+                    print(f"   left/right {v[jp]:+.1f} deg   up/down {-steps:+d} (higher +)", flush=True)
                 time.sleep(0.02)
         finally:
             if keys is not KEYS: keys.__exit__()
-        if offset or (block, FIX_JOINT) in rec.fixes:
-            rec.set_fix(block, offset, lead); save_fix(rec.name, block, offset, lead)
-            log(f"saved: {rec.name} block {block} base {offset:+.1f} deg (used every time from now on)")
+        if np.abs(v).max() > 1e-6 or block in rec.fixes:
+            rec.set_fix(block, v, lead); save_fix(rec.name, block, rec.as_dict(v), lead)
+            shown = {k: round(x, 1) for k, x in rec.as_dict(v).items()}
+            log(f"saved: {rec.name} block {block} {shown} (used every time from now on)")
     else:
         secs = secs if secs > 0 else 10
         log(f"PAUSED before putting down block {block} for {secs}s"); time.sleep(secs)
@@ -282,7 +329,7 @@ def main():
     build, unbuild = Recording(a.build), Recording(a.unbuild)
     for r in (build, unbuild):
         log(f"{r.name}: {len(r.act) / r.fps:.0f}s, {len(r.grasps)} blocks carried, gripper check on {r.hold.mean() * 100:.0f}% of it")
-        for (b, jn), (o, ld) in sorted(r.fixes.items()): log(f"   fix: block {b} {jn} {o:+.1f} deg")
+        for b, (o, ld) in sorted(r.fixes.items()): log(f"   fix: block {b} { {k: round(x, 1) for k, x in r.as_dict(o).items()} }")
     pause_at, prec = None, (build if a.pause_in == "build" else unbuild)
     if a.pause_before:
         if not 1 <= a.pause_before <= len(prec.grasps): sys.exit(f"{prec.name} carries only {len(prec.grasps)} blocks")
