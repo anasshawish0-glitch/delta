@@ -121,6 +121,11 @@ class Recording:
             t = t.filter(keep)
         self.act = np.array(t.column("action").to_pylist(), dtype=float)
         self.obs = np.array(t.column("observation.state").to_pylist(), dtype=float) if "observation.state" in t.column_names else self.act.copy()
+        # a recording that ran to its time limit ends with the arm folded and still: drop that tail
+        moving = np.where(np.abs(np.diff(self.act, axis=0)).max(1) > 0.3)[0]
+        keep = min(len(self.act), (moving[-1] + 2 if len(moving) else len(self.act)) + int(1.0 * self.fps))
+        self.trimmed = (len(self.act) - keep) / self.fps
+        self.act, self.obs = self.act[:keep], self.obs[:keep]
         self.g = next(i for i, n in enumerate(self.names) if "gripper" in n)
         self.arm = [i for i in range(len(self.names)) if i != self.g]
         self.w = max(1, int(WINDOW * self.fps))
@@ -328,7 +333,8 @@ def main():
     a = ap.parse_args()
     build, unbuild = Recording(a.build), Recording(a.unbuild)
     for r in (build, unbuild):
-        log(f"{r.name}: {len(r.act) / r.fps:.0f}s, {len(r.grasps)} blocks carried, gripper check on {r.hold.mean() * 100:.0f}% of it")
+        log(f"{r.name}: {len(r.act) / r.fps:.0f}s, {len(r.grasps)} blocks carried, gripper check on {r.hold.mean() * 100:.0f}% of it"
+            + (f" (still end of {r.trimmed:.0f}s skipped)" if r.trimmed >= 2 else ""))
         for b, (o, ld) in sorted(r.fixes.items()): log(f"   fix: block {b} { {k: round(x, 1) for k, x in r.as_dict(o).items()} }")
     pause_at, prec = None, (build if a.pause_in == "build" else unbuild)
     if a.pause_before:
