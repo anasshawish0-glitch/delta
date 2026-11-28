@@ -4,8 +4,9 @@
 #   python booth_replay.py --build build106 --unbuild build108 --pause-before 11   (stops holding block 11)
 #   ... --start unbuild --pause-in unbuild --pause-before 11   (house already built: take it apart first,
 #       stop holding the 11th block it takes away)
-# While it is paused, a / d turn the base (shoulder_pan) a little one way or the other; Enter goes on.
-# The nudge is saved in booth_fixes.json and used every time that block is put down from then on.
+# Run from a terminal, Enter pauses it at any moment (otherwise it just goes on). While paused, a / d turn the
+# base (shoulder_pan) a little one way or the other, and Enter goes on. The nudge belongs to the block it is
+# carrying (or about to pick up), is saved in booth_fixes.json and is used every time that block is put down.
 #
 # It plays the recordings itself (like lerobot-replay) and compares the arm with what it did while you
 # recorded. If a block is missing from the gripper, the arm gets stuck, or the connection drops, it stops at
@@ -39,9 +40,11 @@ def load_fixes():
 
 def save_fix(rec_name, block, offset, lead):
     fixes = load_fixes()
-    fixes.setdefault(rec_name, {})[str(block)] = {"joint": FIX_JOINT, "offset": round(offset, 2), "lead": lead}
+    fixes.setdefault(rec_name, {})[str(block)] = {"joint": FIX_JOINT, "offset": round(offset, 2), "lead": round(lead, 2)}
     try: FIXES.write_text(json.dumps(fixes, indent=1))
     except OSError as e: log(f"could not save the fix ({e})")
+
+KEYS = None           # set when it runs in a terminal: Enter pauses, a / d nudge
 
 class Keys:
     """single key presses without Enter (Windows console or a Linux terminal)"""
@@ -189,7 +192,8 @@ def pause(arm, rec, i, block, secs, lead):
         j = next(k for k, nm in enumerate(rec.names) if FIX_JOINT in nm)
         offset = rec.fixes.get((block, FIX_JOINT), (0.0, lead))[0]
         log(f"PAUSED before putting down block {block}: a / d = turn the base a little, Enter = go on (now {offset:+.1f} deg)")
-        with Keys() as keys:
+        keys = KEYS or Keys().__enter__()
+        try:
             while True:
                 k = keys.get()
                 if k == "\r": break
@@ -198,6 +202,8 @@ def pause(arm, rec, i, block, secs, lead):
                     pose = rec.act[i].copy(); pose[j] += offset; arm.send(rec.names, pose)
                     print(f"   base nudge {offset:+.1f} deg", flush=True)
                 time.sleep(0.02)
+        finally:
+            if keys is not KEYS: keys.__exit__()
         if offset or (block, FIX_JOINT) in rec.fixes:
             rec.set_fix(block, offset, lead); save_fix(rec.name, block, offset, lead)
             log(f"saved: {rec.name} block {block} base {offset:+.1f} deg (used every time from now on)")
@@ -207,7 +213,13 @@ def pause(arm, rec, i, block, secs, lead):
     log("going on")
     return time.perf_counter() - t
 
-def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0, pause_lead=1.5):
+def upcoming(rec, i):
+    """the block it is carrying at frame i, or the next one it will carry, and the seconds until it lets go"""
+    for b, (start, end) in enumerate(rec.grasps, 1):
+        if end > i: return b, (end - i) / rec.fps
+    return None, 0.0
+
+def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0, pause_lead=0.8):
     names = rec.names
     now = arm.wake(names)
     arm.glide(names, now, rec.act[0], 30.0)                    # smoothly to where the recording starts
@@ -215,6 +227,13 @@ def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0, pause_lead=1.5):
     t0 = time.perf_counter()
     for i in range(len(rec.act)):
         if i == pause_at: t0 += pause(arm, rec, i, pause_block, pause_secs, pause_lead)
+        elif KEYS is not None and KEYS.get() in ("\r", " "):          # Enter: pause right here
+            b, lead = upcoming(rec, i)
+            if b: t0 += pause(arm, rec, i, b, 0, lead)
+            else:
+                log("PAUSED: Enter = go on")
+                while KEYS.get() not in ("\r", " "): time.sleep(0.02)
+                log("going on")
         arm.send(names, rec.act[i] + rec.off[i])
         live = arm.read(names)
         lo, hi = max(0, i - rec.w), min(len(rec.act), i + rec.w + 1)
@@ -257,7 +276,7 @@ def main():
     ap.add_argument("--pause-before", type=int, default=0, help="stop holding this block (in the order it is carried) before putting it down")
     ap.add_argument("--pause-in", choices=["build", "unbuild"], default="build", help="which recording the pause is in")
     ap.add_argument("--start", choices=["build", "unbuild"], default="build", help="unbuild: the house is already built, take it apart first")
-    ap.add_argument("--pause-lead", type=float, default=1.5, help="seconds before it lets go of that block")
+    ap.add_argument("--pause-lead", type=float, default=0.8, help="seconds before it lets go of that block")
     ap.add_argument("--pause-secs", type=float, default=0, help="pause length; 0 = until Enter (10 s without a keyboard)")
     a = ap.parse_args()
     build, unbuild = Recording(a.build), Recording(a.unbuild)
@@ -273,6 +292,9 @@ def main():
     pb = (pause_at, a.pause_before, a.pause_secs, a.pause_lead) if a.pause_in == "build" else (None, 0, 0)
     pu = (pause_at, a.pause_before, a.pause_secs, a.pause_lead) if a.pause_in == "unbuild" else (None, 0, 0)
     first = True
+    global KEYS
+    if sys.stdin is not None and sys.stdin.isatty():
+        KEYS = Keys().__enter__(); log("Enter = pause at any moment (a / d while paused)")
     arm = Arm(a.port, a.id); arm.connect()
     fails = rounds = 0
     try:
@@ -305,6 +327,7 @@ def main():
         fold(arm, build, unbuild)
     finally:
         arm.close()
+        if KEYS is not None: KEYS.__exit__()
 
 if __name__ == "__main__":
     main()
