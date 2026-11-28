@@ -2,6 +2,8 @@
 #
 #   python booth_replay.py --build build106 --unbuild build108
 #   python booth_replay.py --build build106 --unbuild build108 --pause-before 11   (stops holding block 11)
+#   ... --start unbuild --pause-in unbuild --pause-before 11   (house already built: take it apart first,
+#       stop holding the 11th block it takes away)
 #
 # It plays the recordings itself (like lerobot-replay) and compares the arm with what it did while you
 # recorded. If a block is missing from the gripper, the arm gets stuck, or the connection drops, it stops at
@@ -180,26 +182,33 @@ def main():
     ap.add_argument("--build", required=True); ap.add_argument("--unbuild", required=True)
     ap.add_argument("--port", default="auto", help="auto, COM11, /dev/ttyACM0, ..."); ap.add_argument("--id", default="white_arm")
     ap.add_argument("--wait", type=int, default=PROBLEM_WAIT, help="seconds to put the blocks back after a problem")
-    ap.add_argument("--pause-before", type=int, default=0, help="during the build, stop holding this block before putting it down")
+    ap.add_argument("--pause-before", type=int, default=0, help="stop holding this block (in the order it is carried) before putting it down")
+    ap.add_argument("--pause-in", choices=["build", "unbuild"], default="build", help="which recording the pause is in")
+    ap.add_argument("--start", choices=["build", "unbuild"], default="build", help="unbuild: the house is already built, take it apart first")
     ap.add_argument("--pause-lead", type=float, default=1.5, help="seconds before it lets go of that block")
     ap.add_argument("--pause-secs", type=float, default=0, help="pause length; 0 = until Enter (10 s without a keyboard)")
     a = ap.parse_args()
     build, unbuild = Recording(a.build), Recording(a.unbuild)
     for r in (build, unbuild):
         log(f"{r.name}: {len(r.act) / r.fps:.0f}s, {len(r.grasps)} blocks carried, gripper check on {r.hold.mean() * 100:.0f}% of it")
-    pause_at = None
+    pause_at, prec = None, (build if a.pause_in == "build" else unbuild)
     if a.pause_before:
-        if not 1 <= a.pause_before <= len(build.grasps): sys.exit(f"{build.name} carries only {len(build.grasps)} blocks")
-        start, end = build.grasps[a.pause_before - 1]
-        pause_at = max(start, end - int(a.pause_lead * build.fps))
-        log(f"will pause holding block {a.pause_before} at {pause_at / build.fps:.1f}s (it lets go at {end / build.fps:.1f}s)")
+        if not 1 <= a.pause_before <= len(prec.grasps): sys.exit(f"{prec.name} carries only {len(prec.grasps)} blocks")
+        start, end = prec.grasps[a.pause_before - 1]
+        pause_at = max(start, end - int(a.pause_lead * prec.fps))
+        log(f"will pause in {prec.name} holding block {a.pause_before} at {pause_at / prec.fps:.1f}s (it lets go at {end / prec.fps:.1f}s)")
+    pb = (pause_at, a.pause_before, a.pause_secs) if a.pause_in == "build" else (None, 0, 0)
+    pu = (pause_at, a.pause_before, a.pause_secs) if a.pause_in == "unbuild" else (None, 0, 0)
+    first = True
     arm = Arm(a.port, a.id); arm.connect()
     fails = rounds = 0
     try:
         while True:
             try:
-                log("build"); play(arm, build, pause_at, a.pause_before, a.pause_secs); arm.rest(); time.sleep(SHOW_PAUSE)
-                log("take apart"); play(arm, unbuild); arm.rest()
+                if not (first and a.start == "unbuild"):
+                    log("build"); play(arm, build, *pb); arm.rest(); time.sleep(SHOW_PAUSE)
+                first = False
+                log("take apart"); play(arm, unbuild, *pu); arm.rest()
                 rounds += 1; fails = 0; log(f"round {rounds} done"); time.sleep(REST_PAUSE)
             except Problem as e:
                 fails += 1; log(f"PROBLEM: {e}")
