@@ -4,6 +4,8 @@
 #   python booth_replay.py --build build106 --unbuild build108 --pause-before 11   (stops holding block 11)
 #   ... --start unbuild --pause-in unbuild --pause-before 11   (house already built: take it apart first,
 #       stop holding the 11th block it takes away)
+# While it is paused, a / d turn the base (shoulder_pan) a little one way or the other; Enter goes on.
+# The nudge is saved in booth_fixes.json and used every time that block is put down from then on.
 #
 # It plays the recordings itself (like lerobot-replay) and compares the arm with what it did while you
 # recorded. If a block is missing from the gripper, the arm gets stuck, or the connection drops, it stops at
@@ -26,6 +28,42 @@ WINDOW = 0.3           # s of timing slack when comparing with the recording
 MISS_TIME, BLOCK_TIME = 0.3, 1.0   # how long a difference must last
 HOME_SPEED = 15.0      # deg/s when folding after a problem
 HEADLESS_WAIT = 300    # s instead of "press Enter" when nobody can type (Raspberry Pi service)
+FIXES = Path(__file__).with_name("booth_fixes.json")
+NUDGE = 0.5            # degrees per a / d press
+FIX_JOINT = "shoulder_pan"
+RAMP_IN, FADE_OUT = 0.5, 1.0   # s: a nudge comes in before the pause point and goes after it lets go
+
+def load_fixes():
+    try: return json.loads(FIXES.read_text())
+    except (OSError, ValueError): return {}
+
+def save_fix(rec_name, block, offset, lead):
+    fixes = load_fixes()
+    fixes.setdefault(rec_name, {})[str(block)] = {"joint": FIX_JOINT, "offset": round(offset, 2), "lead": lead}
+    try: FIXES.write_text(json.dumps(fixes, indent=1))
+    except OSError as e: log(f"could not save the fix ({e})")
+
+class Keys:
+    """single key presses without Enter (Windows console or a Linux terminal)"""
+    def __enter__(self):
+        if os.name == "nt":
+            import msvcrt; self.m = msvcrt
+        else:
+            import termios, tty
+            self.fd = sys.stdin.fileno(); self.old = termios.tcgetattr(self.fd); tty.setcbreak(self.fd)
+        return self
+    def get(self):
+        if os.name == "nt":
+            if not self.m.kbhit(): return None
+            k = self.m.getwch()
+        else:
+            import select
+            if not select.select([sys.stdin], [], [], 0)[0]: return None
+            k = sys.stdin.read(1)
+        return "\r" if k in "\r\n" else k.lower()
+    def __exit__(self, *a):
+        if os.name != "nt":
+            import termios; termios.tcsetattr(self.fd, termios.TCSADRAIN, self.old)
 
 def find_port(port):
     """auto: COM11 on Windows; on Linux the first USB serial device that is not an Arduino"""
@@ -86,6 +124,26 @@ class Recording:
             else: i += 1
         # the gripper's most open position, to let go after a problem
         self.open_g = float(np.percentile(self.act[:, self.g], 98 if self.sgn > 0 else 2)) if self.sgn else None
+        # saved nudges (booth_fixes.json): added on top of the recording around where a block is put down
+        self.off = np.zeros_like(self.act); self.fixes = {}
+        for b, f in load_fixes().get(name, {}).items(): self.set_fix(int(b), f["offset"], f.get("lead", 1.5), f.get("joint", FIX_JOINT))
+
+    def fix_frame(self, block, lead):
+        start, end = self.grasps[block - 1]
+        return max(start, end - int(lead * self.fps)), end
+
+    def set_fix(self, block, offset, lead, joint=FIX_JOINT):
+        if not 1 <= block <= len(self.grasps): return
+        self.fixes[(block, joint)] = (offset, lead)
+        self.off[:] = 0
+        n = len(self.act); idx = np.arange(n)
+        for (b, jn), (o, ld) in self.fixes.items():
+            j = next((k for k, nm in enumerate(self.names) if jn in nm), None)
+            if j is None: continue
+            p, end = self.fix_frame(b, ld)
+            r0, r1 = p - RAMP_IN * self.fps, end + FADE_OUT * self.fps
+            w = np.clip(np.minimum((idx - r0) / max(1, p - r0), (r1 - idx) / max(1, r1 - end)), 0, 1)
+            self.off[:, j] += o * w * w * (3 - 2 * w)
 
     def pose(self, i): return {n: float(v) for n, v in zip(self.names, self.act[i])}
 
@@ -122,28 +180,42 @@ class Arm:
         try: self.robot.disconnect()
         except Exception: pass
 
-def pause(arm, rec, i, block, secs):
-    """hold still with the block before putting it down; Enter (or secs) to go on. Returns the time it took."""
+def pause(arm, rec, i, block, secs, lead):
+    """hold still with the block before putting it down; a / d nudge the base, Enter (or secs) to go on.
+    Returns the time it took."""
     t = time.perf_counter()
-    arm.send(rec.names, rec.act[i])
+    arm.send(rec.names, rec.act[i] + rec.off[i])
     if secs <= 0 and sys.stdin is not None and sys.stdin.isatty():
-        log(f"PAUSED before putting down block {block}: press Enter to go on")
-        input()
+        j = next(k for k, nm in enumerate(rec.names) if FIX_JOINT in nm)
+        offset = rec.fixes.get((block, FIX_JOINT), (0.0, lead))[0]
+        log(f"PAUSED before putting down block {block}: a / d = turn the base a little, Enter = go on (now {offset:+.1f} deg)")
+        with Keys() as keys:
+            while True:
+                k = keys.get()
+                if k == "\r": break
+                if k in ("a", "d"):
+                    offset += NUDGE if k == "d" else -NUDGE
+                    pose = rec.act[i].copy(); pose[j] += offset; arm.send(rec.names, pose)
+                    print(f"   base nudge {offset:+.1f} deg", flush=True)
+                time.sleep(0.02)
+        if offset or (block, FIX_JOINT) in rec.fixes:
+            rec.set_fix(block, offset, lead); save_fix(rec.name, block, offset, lead)
+            log(f"saved: {rec.name} block {block} base {offset:+.1f} deg (used every time from now on)")
     else:
         secs = secs if secs > 0 else 10
         log(f"PAUSED before putting down block {block} for {secs}s"); time.sleep(secs)
     log("going on")
     return time.perf_counter() - t
 
-def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0):
+def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0, pause_lead=1.5):
     names = rec.names
     now = arm.wake(names)
     arm.glide(names, now, rec.act[0], 30.0)                    # smoothly to where the recording starts
     miss = block = 0
     t0 = time.perf_counter()
     for i in range(len(rec.act)):
-        if i == pause_at: t0 += pause(arm, rec, i, pause_block, pause_secs)
-        arm.send(names, rec.act[i])
+        if i == pause_at: t0 += pause(arm, rec, i, pause_block, pause_secs, pause_lead)
+        arm.send(names, rec.act[i] + rec.off[i])
         live = arm.read(names)
         lo, hi = max(0, i - rec.w), min(len(rec.act), i + rec.w + 1)
         win = rec.obs[lo:hi]
@@ -191,14 +263,15 @@ def main():
     build, unbuild = Recording(a.build), Recording(a.unbuild)
     for r in (build, unbuild):
         log(f"{r.name}: {len(r.act) / r.fps:.0f}s, {len(r.grasps)} blocks carried, gripper check on {r.hold.mean() * 100:.0f}% of it")
+        for (b, jn), (o, ld) in sorted(r.fixes.items()): log(f"   fix: block {b} {jn} {o:+.1f} deg")
     pause_at, prec = None, (build if a.pause_in == "build" else unbuild)
     if a.pause_before:
         if not 1 <= a.pause_before <= len(prec.grasps): sys.exit(f"{prec.name} carries only {len(prec.grasps)} blocks")
         start, end = prec.grasps[a.pause_before - 1]
         pause_at = max(start, end - int(a.pause_lead * prec.fps))
         log(f"will pause in {prec.name} holding block {a.pause_before} at {pause_at / prec.fps:.1f}s (it lets go at {end / prec.fps:.1f}s)")
-    pb = (pause_at, a.pause_before, a.pause_secs) if a.pause_in == "build" else (None, 0, 0)
-    pu = (pause_at, a.pause_before, a.pause_secs) if a.pause_in == "unbuild" else (None, 0, 0)
+    pb = (pause_at, a.pause_before, a.pause_secs, a.pause_lead) if a.pause_in == "build" else (None, 0, 0)
+    pu = (pause_at, a.pause_before, a.pause_secs, a.pause_lead) if a.pause_in == "unbuild" else (None, 0, 0)
     first = True
     arm = Arm(a.port, a.id); arm.connect()
     fails = rounds = 0
