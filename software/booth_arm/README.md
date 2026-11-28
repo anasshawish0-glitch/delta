@@ -28,9 +28,12 @@ where it held a block, an arm joint stays 25 degrees away from the recording, or
 lets go, folds the arm, beeps, waits a minute for someone to put all blocks back in storage, and starts again
 from the build. After five problems in a row it waits for Enter. Every event goes to `booth_log.txt`.
 
-Keys (in a terminal, or on a USB keyboard plugged into the Raspberry Pi when it runs as a service):
+Two commands from any terminal on the Raspberry Pi (`stop` and `end` in `/usr/local/bin` send SIGUSR1 /
+SIGUSR2 to the running `booth_replay.py`, the service or `fix`):
 
-- **Enter** – stop where it is; Enter again goes on. In a terminal, while stopped holding a block, the arrows
-  and `o` / `c` adjust where and how wide it lets go of that block (saved in `booth_fixes.json`).
-- **End** – finish this round (house taken apart, blocks back in storage), then stop. End twice, or End while
-  stopped, stops at once and folds the arm. Enter then starts again from the build.
+- **stop** – stop where it is; `stop` again goes on.
+- **end** – finish this round (house taken apart, blocks back in storage), then stop. `end` twice, or `end`
+  while stopped, stops at once and folds the arm. `stop` then starts again from the build.
+
+In its own terminal Enter and End do the same; while stopped there holding a block, the arrows and `o` / `c`
+adjust where and how wide it lets go of that block (saved in `booth_fixes.json`).
