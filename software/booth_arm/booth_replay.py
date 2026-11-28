@@ -13,7 +13,11 @@
 # recorded. If a block is missing from the gripper, the arm gets stuck, or the connection drops, it stops at
 # once, lets go, folds the arm, beeps, waits one minute so someone can put ALL the blocks back in storage,
 # and starts again from the build. Ctrl+C folds the arm and quits. A log goes to booth_log.txt.
-import argparse, glob, json, os, sys, time
+#
+# Two keys, also on a USB keyboard plugged into the Raspberry Pi when it runs as a service (no screen):
+#   Enter = stop where it is / go on.   End = finish this round (house taken apart, blocks back in storage)
+#   and stop; End twice (or End while stopped) = stop now. After that Enter starts again from the build.
+import argparse, glob, json, os, struct, sys, time
 from pathlib import Path
 import numpy as np, pyarrow.parquet as pq
 
@@ -66,7 +70,7 @@ class Keys:
             if not self.m.kbhit(): return None
             k = self.m.getwch()
             if k in ("\x00", "\xe0"):
-                return {"H": "up", "P": "down", "K": "left", "M": "right"}.get(self.m.getwch())
+                return {"H": "up", "P": "down", "K": "left", "M": "right", "O": "end"}.get(self.m.getwch())
         else:
             import select                         # read the terminal directly: arrows come as ESC [ A/B/C/D
             if not select.select([self.fd], [], [], 0)[0]: return None
@@ -77,12 +81,43 @@ class Keys:
                 if len(seq) < 2 and select.select([self.fd], [], [], 0.05)[0]:
                     seq += os.read(self.fd, 8).decode(errors="ignore")
                 return {"[A": "up", "[B": "down", "[C": "right", "[D": "left", "OA": "up", "OB": "down",
-                        "OC": "right", "OD": "left"}.get(seq[:2])
+                        "OC": "right", "OD": "left", "[F": "end", "OF": "end", "[4": "end"}.get(seq[:2])
             k = b[0]
         return "\r" if k in "\r\n" else k.lower()
     def __exit__(self, *a):
         if os.name != "nt":
             import termios; termios.tcsetattr(self.fd, termios.TCSADRAIN, self.old)
+
+class InputKeys:
+    """Enter and End from any USB keyboard (/dev/input), for the service that has no terminal.
+    Only those two keys count, so typing elsewhere does nothing else. Keyboards can be plugged in any time."""
+    CODES = {28: "\r", 96: "\r", 107: "end"}            # Enter, keypad Enter, End
+    FMT = "llHHi"
+    def __enter__(self):
+        self.fds, self.pending, self.scan_t, self.size, self.told = {}, [], -1e9, struct.calcsize(self.FMT), False
+        return self
+    def scan(self):
+        for p in glob.glob("/dev/input/by-id/*-event-kbd") + glob.glob("/dev/input/by-path/*-event-kbd"):
+            real = os.path.realpath(p)
+            if real in self.fds: continue
+            try: self.fds[real] = os.open(real, os.O_RDONLY | os.O_NONBLOCK); log(f"keyboard found: Enter = stop / go on, End = end")
+            except OSError as e:
+                if not self.told: log(f"cannot read the keyboard {real} ({e.strerror})"); self.told = True
+    def get(self):
+        now = time.monotonic()
+        if now - self.scan_t > 2: self.scan(); self.scan_t = now
+        for real, fd in list(self.fds.items()):
+            try: data = os.read(fd, self.size * 64)
+            except BlockingIOError: continue
+            except OSError: os.close(fd); del self.fds[real]; continue      # unplugged
+            for off in range(0, len(data) - self.size + 1, self.size):
+                _, _, typ, code, val = struct.unpack_from(self.FMT, data, off)
+                if typ == 1 and val == 1 and code in self.CODES: self.pending.append(self.CODES[code])
+        return self.pending.pop(0) if self.pending else None
+    def __exit__(self, *a):
+        for fd in self.fds.values():
+            try: os.close(fd)
+            except OSError: pass
 
 def find_port(port):
     """auto: COM11 on Windows; on Linux the first USB serial device that is not an Arduino"""
@@ -107,6 +142,44 @@ def beep(n=2):
         time.sleep(0.8)
 
 class Problem(Exception): pass
+class EndNow(Exception): pass          # End twice: stop at once
+END = False                            # End pressed once: stop after this round
+
+def key():
+    return KEYS.get() if KEYS is not None else None
+
+def press_end():
+    global END
+    if END: log("End again: stopping now"); raise EndNow()
+    END = True; log("End: it finishes taking the house apart, then stops (End again = stop now)")
+
+def hold(arm, names, cmd):
+    """Enter stop: keep still until Enter again. End = stop now. Returns the time it took."""
+    t = time.perf_counter()
+    if cmd is not None: arm.send(names, cmd)
+    log("STOPPED: Enter = go on, End = end now")
+    while True:
+        k = key()
+        if k in ("\r", " "): break
+        if k == "end": log("End: stopping now"); raise EndNow()
+        time.sleep(0.02)
+    log("going on")
+    return time.perf_counter() - t
+
+def idle(secs):
+    """rest for secs; Enter stops the clock until Enter again, End works as always"""
+    for _ in range(int(secs * 20)):
+        k = key()
+        if k in ("\r", " "): hold(None, None, None)
+        elif k == "end": press_end()
+        time.sleep(0.05)
+
+def wait_start(msg):
+    global END
+    END = False; log(msg)
+    if KEYS is None: log("(no keyboard: restart the Raspberry Pi to start again)")
+    while key() not in ("\r", " "): time.sleep(0.05)
+    log("starting again")
 
 class Recording:
     def __init__(self, name):
@@ -289,14 +362,13 @@ def play(arm, rec, pause_at=None, pause_block=0, pause_secs=0, pause_lead=0.8, p
     miss = block = 0
     t0 = time.perf_counter()
     for i in range(len(rec.act)):
+        k = key()
         if i == pause_at: t0 += pause(arm, rec, i, pause_block, pause_secs, pause_lead, pause_grace)
-        elif KEYS is not None and KEYS.get() in ("\r", " "):          # Enter: pause right here
+        elif k in ("\r", " "):                                         # Enter: stop right here
             b, lead = upcoming(rec, i)
-            if b: t0 += pause(arm, rec, i, b, 0, lead)
-            else:
-                log("PAUSED: Enter = go on"); tp = time.perf_counter()
-                while KEYS.get() not in ("\r", " "): time.sleep(0.02)
-                log("going on"); t0 += time.perf_counter() - tp
+            if b and isinstance(KEYS, Keys): t0 += pause(arm, rec, i, b, 0, lead)   # terminal: stop and adjust
+            else: t0 += hold(arm, names, rec.act[i] + rec.off[i])
+        elif k == "end": press_end()
         arm.send(names, rec.act[i] + rec.off[i])
         live = arm.read(names)
         lo, hi = max(0, i - rec.w), min(len(rec.act), i + rec.w + 1)
@@ -325,11 +397,17 @@ def fold(arm, rec_home, rec_any):
     arm.rest()
 
 def wait(sec, msg):
+    """count down; Enter = start now. Returns True if End was pressed (then it stays stopped)."""
     log(msg)
     for left in range(sec, 0, -1):
         if left % 10 == 0 or left <= 5: print(f"   restarting in {left} s", flush=True)
         if left == 10: beep(1)
-        time.sleep(1)
+        for _ in range(20):
+            k = key()
+            if k == "end": return True
+            if k in ("\r", " "): log("Enter: starting now"); return False
+            time.sleep(0.05)
+    return False
 
 def main():
     ap = argparse.ArgumentParser()
@@ -359,33 +437,41 @@ def main():
     first = True
     global KEYS
     if sys.stdin is not None and sys.stdin.isatty():
-        KEYS = Keys().__enter__(); log("Enter = pause at any moment (arrows + o / c for the jaw while paused)")
+        KEYS = Keys().__enter__(); log("Enter = pause at any moment (arrows + o / c for the jaw while paused), End = end")
+    elif os.name != "nt":
+        KEYS = InputKeys().__enter__(); KEYS.get()
     arm = Arm(a.port, a.id); arm.connect()
     fails = rounds = 0
     try:
         while True:
             try:
                 if not (first and a.start == "unbuild"):
-                    log("build"); play(arm, build, *pb); arm.rest(); time.sleep(SHOW_PAUSE)
+                    log("build"); play(arm, build, *pb); arm.rest(); idle(SHOW_PAUSE)
                 first = False
                 log("take apart"); play(arm, unbuild, *pu); arm.rest()
-                rounds += 1; fails = 0; log(f"round {rounds} done"); time.sleep(REST_PAUSE)
+                rounds += 1; fails = 0; log(f"round {rounds} done")
+                if not END: idle(REST_PAUSE)
+                if END: wait_start("ENDED: the blocks are in storage. Enter = start again")
+            except EndNow:
+                fold(arm, build, unbuild); first = False
+                wait_start("ENDED: put ALL blocks back in storage, then Enter = start again")
             except Problem as e:
                 fails += 1; log(f"PROBLEM: {e}")
                 fold(arm, build, unbuild); beep(2)
-                if fails >= MAX_FAILS:
-                    if sys.stdin is not None and sys.stdin.isatty():
-                        log(f"{fails} problems in a row: put the blocks back and press Enter to start again")
-                        input()
-                    else:
-                        wait(HEADLESS_WAIT, f"{fails} problems in a row: waiting {HEADLESS_WAIT // 60} minutes. Put ALL blocks back in storage.")
+                if END: wait_start("ENDED: put ALL blocks back in storage, then Enter = start again")
+                elif fails >= MAX_FAILS:
+                    if KEYS is not None and isinstance(KEYS, Keys):
+                        wait_start(f"{fails} problems in a row: put the blocks back and press Enter to start again")
+                    elif wait(HEADLESS_WAIT, f"{fails} problems in a row: waiting {HEADLESS_WAIT // 60} minutes. Put ALL blocks back in storage."):
+                        wait_start("ENDED: put ALL blocks back in storage, then Enter = start again")
                     fails = 0
-                else:
-                    wait(a.wait, "Put ALL blocks back in storage and leave the arm alone.")
+                elif wait(a.wait, "Put ALL blocks back in storage and leave the arm alone."):
+                    wait_start("ENDED: put ALL blocks back in storage, then Enter = start again")
             except (ConnectionError, OSError, RuntimeError) as e:
                 fails += 1; log(f"PROBLEM: connection lost ({type(e).__name__}: {str(e).splitlines()[0][:80]})")
                 arm.close(); beep(2)
-                wait(a.wait, "Put ALL blocks back in storage. Check the arm's USB and power.")
+                if wait(a.wait, "Put ALL blocks back in storage. Check the arm's USB and power."):
+                    wait_start("ENDED: put ALL blocks back in storage, then Enter = start again")
                 arm.connect()
     except KeyboardInterrupt:
         log("stopping: folding the arm")
