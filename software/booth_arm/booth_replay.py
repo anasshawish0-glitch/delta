@@ -33,6 +33,7 @@ HEADLESS_WAIT = 300    # s instead of "press Enter" when nobody can type (Raspbe
 FIXES = Path(__file__).with_name("booth_fixes.json")
 NUDGE = 0.5            # degrees per key press (the biggest joint, for up / down)
 FIX_JOINT = "shoulder_pan"
+GRIP_NUDGE = 2.0       # gripper units (0-100) per o / c key press
 LIFT_JOINTS = ("shoulder_lift", "elbow_flex", "wrist_flex")
 RAMP_IN, FADE_OUT = 0.5, 1.0   # s: a nudge comes in before the pause point and goes after it lets go
 
@@ -235,7 +236,8 @@ def pause(arm, rec, i, block, secs, lead):
         v = rec.fixes[block][0].copy() if block in rec.fixes else np.zeros(len(rec.names))
         down = rec.down_dir(block)
         pan, steps = v[jp], 0
-        log(f"PAUSED before putting down block {block}: arrows (or a d w s) = move it a little, Enter = go on")
+        gopen = -rec.sgn if rec.sgn else 1.0                     # gripper direction that opens it
+        log(f"PAUSED before putting down block {block}: arrows (or a d w s) = move it a little, o / c = open / close the jaw, Enter = go on")
         if down is None: log("   (up / down not available for this block: it did not move just before letting go)")
         arm.send(rec.names, rec.act[i] + v)
         keys = KEYS or Keys().__enter__()
@@ -248,10 +250,12 @@ def pause(arm, rec, i, block, secs, lead):
                 elif k in ("right", "d"): v[jp] += NUDGE
                 elif k in ("up", "w") and down is not None: v -= down; steps -= 1
                 elif k in ("down", "s") and down is not None: v += down; steps += 1
+                elif k == "o": v[rec.g] += gopen * GRIP_NUDGE
+                elif k == "c": v[rec.g] -= gopen * GRIP_NUDGE
                 else: moved = False
                 if moved:
                     arm.send(rec.names, rec.act[i] + v)
-                    print(f"   left/right {v[jp]:+.1f} deg   up/down {-steps:+d} (higher +)", flush=True)
+                    print(f"   left/right {v[jp]:+.1f} deg   up/down {-steps:+d} (higher +)   jaw {v[rec.g] * gopen + 0.0:+.0f} (open +)", flush=True)
                 time.sleep(0.02)
         finally:
             if keys is not KEYS: keys.__exit__()
@@ -347,7 +351,7 @@ def main():
     first = True
     global KEYS
     if sys.stdin is not None and sys.stdin.isatty():
-        KEYS = Keys().__enter__(); log("Enter = pause at any moment (a / d while paused)")
+        KEYS = Keys().__enter__(); log("Enter = pause at any moment (arrows + o / c for the jaw while paused)")
     arm = Arm(a.port, a.id); arm.connect()
     fails = rounds = 0
     try:
