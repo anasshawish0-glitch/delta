@@ -11,6 +11,7 @@ Each foot: 180 mm deep, 40 mm wide, 74 mm tall.
 |------|---------|
 | `poster_stand_5mm.3mf` | Bambu Studio project (Bambu Lab A1), 2 feet on one plate, for a 5 mm foam board (slot 5.5 mm) |
 | `poster_stand_3mm.3mf` | Same, for a 3 mm board (slot 3.5 mm) |
+| `poster_stand_5mm_x2.stl` / `_3mm_x2.stl` | Both feet in one STL, on their side, ready to print together |
 | `poster_stand_5mm.stl` / `_3mm.stl` | One foot, standing (units: mm) — print it twice |
 | `build_stl.py` | Generates all of the above (`pip install manifold3d numpy matplotlib`) |
 

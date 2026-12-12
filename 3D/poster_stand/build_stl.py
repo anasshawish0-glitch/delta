@@ -153,6 +153,9 @@ if __name__ == "__main__":
                       title=f"A2 poster stand ({name} board)",
                       overrides={"layer_height": "0.2", "wall_loops": "4", "sparse_infill_density": "15%",
                                  "enable_support": "0"})
+        # the same two feet, laid out on their side, as one STL for any slicer
+        both = np.vstack([p["verts"] + [p["x"], p["y"], size[2] / 2] for p in parts])
+        write_stl(f"{stem}_x2.stl", both, np.vstack([f, f + len(vc)]), f"A2 poster stand, 2 feet, slot {slot} mm")
         if name == "5mm":
             preview(v, f, slot, p0, "preview.png")
         print(f"{stem}: status {part.status()}, genus {part.genus()}, volume {part.volume() / 1000:.1f} cm3, "
