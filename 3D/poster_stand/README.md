@@ -1,0 +1,18 @@
+# A2 poster stand
+
+Two identical feet that hold an A2 board (landscape, 594 x 420 mm) upright,
+leaning 12 deg back. The board sits in a slot; a low front lip (covers only the
+bottom ~14 mm) stops it sliding forward and a 70 mm buttress holds the angle.
+Each foot: 180 mm deep, 40 mm wide, 74 mm tall.
+
+![preview](preview.png)
+
+| File | Purpose |
+|------|---------|
+| `poster_stand_5mm.3mf` | Bambu Studio project (Bambu Lab A1), 2 feet on one plate, for a 5 mm foam board (slot 5.5 mm) |
+| `poster_stand_3mm.3mf` | Same, for a 3 mm board (slot 3.5 mm) |
+| `poster_stand_5mm.stl` / `_3mm.stl` | One foot, standing (units: mm) — print it twice |
+| `build_stl.py` | Generates all of the above (`pip install manifold3d numpy matplotlib`) |
+
+Print on its side (as laid out in the 3MF): no supports, PLA, 0.2 mm layers,
+4 walls, 15 % infill. Place the feet ~110 mm in from each end of the board.
