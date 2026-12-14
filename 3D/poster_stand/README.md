@@ -15,6 +15,8 @@ Each foot: 180 mm deep, 40 mm wide, 74 mm tall.
 | `poster_stand_5mm_x4.stl` / `_3mm_x4.stl` | The same 4 feet as one STL |
 | `poster_stand_5mm_x2.stl` / `_3mm_x2.stl` | Both feet in one STL, on their side, ready to print together |
 | `poster_stand_5mm.stl` / `_3mm.stl` | One foot, standing (units: mm) — print it twice |
+| `poster_stand_low_5mm_x10.3mf` | **Low foot**, 5 pairs: 5 feet standing in a row on each of 2 plates. 37 mm tall (the shape a test print stopped at half height came out as, and it held the board fine), closed top |
+| `poster_stand_low_5mm.stl` / `_x5.stl` | One low foot / one plate of 5 |
 | `build_stl.py` | Generates all of the above (`pip install manifold3d numpy matplotlib`) |
 
 Print on its side (as laid out in the 3MF): no supports, PLA, 0.2 mm layers,

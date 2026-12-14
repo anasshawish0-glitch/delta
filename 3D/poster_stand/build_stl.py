@@ -5,6 +5,7 @@ a 180 mm deep base, a slot tilted 12 deg back, a low front lip (covers only the
 bottom ~14 mm of the board) and a tall back buttress the board leans on.
 
     python3 build_stl.py      -> poster_stand_5mm.stl / _3mm.stl (+ .3mf, preview.png)
+                                 poster_stand_low_5mm.stl (+ _x10.3mf: 5 pairs on 2 plates)
 
 Requires: pip install manifold3d numpy matplotlib
 """
@@ -36,6 +37,8 @@ BACK_X  = 168.0  # where the buttress meets the base
 LEAD    = 2.0    # lead-in chamfer at the slot mouth
 ROUND   = 2.0    # outside corners rounded
 FRAME   = 11.0   # wall left around the window in the buttress
+LOW_BACK   = 32.0   # low foot: buttress along the board (top ~38 mm above the table)
+LOW_BACK_X = 125.0  # low foot: where its buttress meets the base
 
 SLOTS = {"5mm": 5.5, "3mm": 3.5}  # board thickness -> slot width (0.5 mm play)
 
@@ -44,21 +47,20 @@ U = np.array([math.sin(t), math.cos(t)])    # up along the board
 N = np.array([math.cos(t), -math.sin(t)])   # through the board, front -> back
 
 
-def profile(slot):
+def profile(slot, back=BACK, back_x=BACK_X, window=True):
     p0 = np.array([SLOT_X, BASE_T + 1.0])   # slot floor, front corner (floor is square to the board)
     q0 = p0 + slot * N                      # slot floor, back corner
-    pts = [(0, 0), (DEPTH, 0), (DEPTH, BASE_T), (BACK_X, BASE_T),
-           q0 + BACK * U + BACK_T * N, q0 + BACK * U + LEAD * N, q0 + (BACK - LEAD) * U, q0,
+    pts = [(0, 0), (DEPTH, 0), (DEPTH, BASE_T), (back_x, BASE_T),
+           q0 + back * U + BACK_T * N, q0 + back * U + LEAD * N, q0 + (back - LEAD) * U, q0,
            p0, p0 + (LIP - LEAD) * U, p0 + LIP * U - LEAD * N, p0 + LIP * U - LIP_T * N,
            (LIP_X, BASE_T), (0, BASE_T)]
     shape = CrossSection([[tuple(map(float, p)) for p in pts]])
 
-    # window through the buttress: saves plastic, keeps an 11 mm frame
-    qb = q0 + (BASE_T - q0[1]) / U[1] * U   # slot back face at base height
-    tri = CrossSection([[tuple(map(float, p)) for p in
-                         (qb, (BACK_X, BASE_T), q0 + BACK * U + BACK_T * N, q0 + BACK * U)]])
-    window = tri.offset(-FRAME - 3, JoinType.Miter, 10).offset(3, JoinType.Round, quality=Q)
-    shape = shape - window
+    if window:  # window through the buttress: saves plastic, keeps an 11 mm frame
+        qb = q0 + (BASE_T - q0[1]) / U[1] * U   # slot back face at base height
+        tri = CrossSection([[tuple(map(float, p)) for p in
+                             (qb, (back_x, BASE_T), q0 + back * U + BACK_T * N, q0 + back * U)]])
+        shape = shape - tri.offset(-FRAME - 3, JoinType.Miter, 10).offset(3, JoinType.Round, quality=Q)
 
     # round the outside corners (the slot floor corners stay sharp for the board edge)
     return shape.offset(-ROUND, JoinType.Round, quality=Q).offset(ROUND, JoinType.Round, quality=Q), p0
@@ -172,3 +174,23 @@ if __name__ == "__main__":
             preview(v, f, slot, p0, "preview.png")
         print(f"{stem}: status {part.status()}, genus {part.genus()}, volume {part.volume() / 1000:.1f} cm3, "
               f"size {np.round(size, 1)} mm")
+
+    # Low foot: the shape a test print stopped at half height turned out to be (and held the board fine),
+    # drawn as a finished part with a closed top. 5 per plate standing in a row, 2 plates = 5 pairs.
+    slot = SLOTS["5mm"]
+    shape, p0 = profile(slot, back=LOW_BACK, back_x=LOW_BACK_X, window=False)
+    part = shape.extrude(WIDTH)
+    v, f = to_arrays(part)
+    stem = "poster_stand_low_5mm"
+    write_stl(f"{stem}.stl", standing(v), f, f"A2 poster stand low foot, slot {slot} mm")
+    vs, ssize = orient(standing(v), None)
+    row = [dict(verts=vs, faces=f, x=128 + (i - 2) * (ssize[0] + 8), y=128) for i in range(5)]
+    write_project([dict(r, name=f"{stem}_{k * 5 + i + 1}", plate=k + 1) for k in range(2) for i, r in enumerate(row)],
+                  f"{stem}_x10.3mf", template="../servo_bracket/Servo-U-Bracket.3mf", extruder=2,
+                  title="A2 poster stand, low, 5 pairs",
+                  overrides={"layer_height": "0.2", "wall_loops": "4", "sparse_infill_density": "15%",
+                             "enable_support": "0"})
+    write_stl(f"{stem}_x5.stl", np.vstack([r["verts"] + [r["x"], r["y"], ssize[2] / 2] for r in row]),
+              np.vstack([f + i * len(vs) for i in range(5)]), f"A2 poster stand, 5 low feet, slot {slot} mm")
+    print(f"{stem}: status {part.status()}, genus {part.genus()}, volume {part.volume() / 1000:.1f} cm3, "
+          f"size {np.round(ssize, 1)} mm (standing)")
