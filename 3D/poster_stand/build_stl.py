@@ -188,7 +188,8 @@ if __name__ == "__main__":
     write_project([dict(r, name=f"{stem}_{k * 5 + i + 1}", plate=k + 1) for k in range(2) for i, r in enumerate(row)],
                   f"{stem}_x10.3mf", template="../servo_bracket/Servo-U-Bracket.3mf", extruder=2,
                   title="A2 poster stand, low, 5 pairs",
-                  overrides={"layer_height": "0.2", "wall_loops": "4", "sparse_infill_density": "15%",
+                  # quick print: thicker layers, 3 walls, light infill (a foam board weighs a few hundred grams)
+                  overrides={"layer_height": "0.24", "wall_loops": "3", "sparse_infill_density": "8%",
                              "enable_support": "0"})
     write_stl(f"{stem}_x5.stl", np.vstack([r["verts"] + [r["x"], r["y"], ssize[2] / 2] for r in row]),
               np.vstack([f + i * len(vs) for i in range(5)]), f"A2 poster stand, 5 low feet, slot {slot} mm")
