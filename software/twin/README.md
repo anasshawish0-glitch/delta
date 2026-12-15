@@ -33,6 +33,10 @@ Files:
 - `hexapod.js`: hexapod leg IK and tripod gait (also runs in Node)
 - `hexapod_serial/hexapod_serial.ino`: Arduino sketch; drives the servos through two PCA9685
   boards ("Adafruit PWM Servo Driver Library") or straight from Arduino Mega pins (`USE_PCA9685 0`)
+- `hexapod_booth/hexapod_booth.ino`: the booth show: stands up, walks 4 steps, waves the front legs,
+  ripples and dances, then repeats
+- `hexapod_walk/hexapod_walk.ino`: just the basic tripod walk, same settings and trims as the booth
+  sketch: stands up, waits 5 s, then walks forward without stopping
 - `hexapod_check/hexapod_check.ino`: moves one servo at a time and prints which leg, joint,
   board and channel it should be, to check the channel map on the real robot
 
