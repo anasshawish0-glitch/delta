@@ -18,3 +18,7 @@ Watch it: `journalctl -u booth -f`.
 
 A step that fails (arm power off, cable out) is tried again every 15 s; the loop never skips a
 step or starts over, so blocks are never placed on top of ones already there.
+
+Fix where blocks go: `fix_blocks.sh` (a desktop icon on the Pi) stops the booth, plays the build in a
+terminal (Enter stops before a block is put down; arrows and o / c nudge it; the fix is saved in
+`booth_fixes.json`), and starts the booth again after Ctrl+C.
