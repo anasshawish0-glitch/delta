@@ -51,5 +51,10 @@ Stronger hips: `--sts3250 hips` swaps the two hip pitch servos for the Feetech S
 same size and bus). The hips then peak at 42% while walking (73% before) and 56% in the rear-up
 (98% before). `--sts3250 hips_knees` also swaps the knees (42% -> 24%); nothing else changes.
 
+Gears: `--gear 2` puts a 1:2 gear after each hip pitch servo (twice the torque, half the speed). The
+sim includes the servo's torque-speed curve (less torque the faster it turns), so gearing also costs
+speed: hips peak at 39% while walking and 50% in the rear-up, but it walks 40 cm in 20 s instead of 52.
+With 1:1.5: 51% and 67%, 44 cm. Printed gears also add backlash (play), which the sim leaves out.
+
 Next step: train the gait with reinforcement learning (on a GPU, e.g. an RTX 5080), and later
 imitate an animation of the creature's walk so it moves with its heavy, dragging style.

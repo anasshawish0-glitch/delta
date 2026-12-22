@@ -12,6 +12,7 @@ each of the 15 servos (STS3215, 2.8 N*m max) is working.
     python adel_sim.py --pretty a.mp4  no window: render it with its skin: rears up, roars, walks (needs ffmpeg)
     python adel_sim.py --show          no window: the rear-up show in 10 random worlds
     add --sts3250 hips (or hips_knees) to any of these: those servos become the stronger STS3250
+    add --gear 2 to any of these: a 1:2 gear after each hip pitch servo (2x torque, half the speed)
     python adel_sim.py --search        no window: try many gait settings and print the best ones
 """
 import argparse
@@ -27,6 +28,8 @@ XML = os.path.join(HERE, "adel.xml")
 MAX_TORQUE = 2.8   # N*m, STS3215 at 12 V (about 2.9 stall), the actuators are capped here
 STS3250 = 4.9      # N*m, Feetech STS3250 at 12 V (about 50 kg*cm), same size and bus as the STS3215
 STRONG = {}        # servos swapped for STS3250: name -> cap (N*m); --sts3250 fills this
+NO_LOAD_SPEED = 6.0  # rad/s, about 0.17 s per 60 deg: a servo has less torque the faster it turns
+GEAR = {}          # extra gearing after the servo: name -> ratio (2 = twice the torque, half the speed); --gear
 STRONG_SETS = {"hips": ["hip_pitch_l", "hip_pitch_r"],
                "hips_knees": ["hip_pitch_l", "hip_pitch_r", "knee_l", "knee_r"]}
 
@@ -84,12 +87,22 @@ class Sim:
         self.m = mujoco.MjModel.from_xml_path(XML)
         for n, cap in STRONG.items():                 # stronger servos: same stiffness, higher cap
             self.m.actuator(n).forcerange[:] = (-cap, cap)
+        self.ratio = np.ones(self.m.nu)
+        for n, r in GEAR.items():                     # gears: r x the torque at the joint, 1/r the speed
+            a = self.m.actuator(n)
+            a.forcerange[:] *= r
+            a.gainprm[0] *= r
+            a.biasprm[1] *= r
+            a.biasprm[2] *= r
+            self.ratio[a.id] = r
         self.rng = np.random.default_rng(seed)
         self.pushes = []
         if randomize:
             self.randomize()
         self.d = mujoco.MjData(self.m)
         self.names = [self.m.actuator(i).name for i in range(self.m.nu)]
+        self.cap = self.m.actuator_forcerange[:, 1].copy()        # full torque, after gears and randomizing
+        self.dof = np.array([self.m.jnt_dofadr[self.m.actuator(i).trnid[0]] for i in range(self.m.nu)])
         self.jaw = None
         self.pose = None          # the show sets whole-body targets by itself (rear-up)
         self.walk_start = 1.0     # s, when the gait starts
@@ -137,6 +150,10 @@ class Sim:
         for (tp, f) in self.pushes:
             if tp <= t < tp + 0.1:
                 self.d.xfrc_applied[hips, 0:2] = f
+        # torque-speed curve: turning at the no-load speed leaves no torque in that direction
+        v = self.d.qvel[self.dof] * self.ratio / NO_LOAD_SPEED
+        self.m.actuator_forcerange[:, 1] = self.cap * np.clip(1 - v, 0.0, 1.0)
+        self.m.actuator_forcerange[:, 0] = -self.cap * np.clip(1 + v, 0.0, 1.0)
         mujoco.mj_step(self.m, self.d)
         self.max_load = np.maximum(self.max_load, np.abs(self.d.actuator_force))
 
@@ -185,7 +202,7 @@ def run_test(seconds=20.0, g=GAIT, randomize=False, seed=None, quiet=False):
               f" weight {sim.m.body_mass.sum() * 9.81:.1f} N")
         print("servo peak torque (N*m) and % of 2.8:")
         for k, v in res["load"].items():
-            cap = STRONG.get(k, MAX_TORQUE)
+            cap = STRONG.get(k, MAX_TORQUE) * GEAR.get(k, 1.0)
             bar = "#" * int(20 * min(1, v / cap))
             print(f"  {k:12s} {v:4.2f}  {100 * v / cap:5.1f}% of {cap}  {bar}")
     return res
@@ -377,10 +394,13 @@ if __name__ == "__main__":
     ap.add_argument("--pretty")
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--sts3250", choices=list(STRONG_SETS), help="swap these servos for the stronger STS3250")
+    ap.add_argument("--gear", type=float, help="gear ratio after the hip pitch servos, e.g. 1.5 or 2")
     ap.add_argument("--seed", type=int)
     a = ap.parse_args()
     if a.sts3250:
         STRONG.update({n: STS3250 for n in STRONG_SETS[a.sts3250]})
+    if a.gear:
+        GEAR.update({n: a.gear for n in STRONG_SETS["hips"]})
     if a.search:
         search()
     elif a.test:
