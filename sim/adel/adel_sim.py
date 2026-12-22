@@ -25,7 +25,7 @@ XML = os.path.join(HERE, "adel.xml")
 MAX_TORQUE = 2.8   # N*m, STS3215 at 12 V (about 2.9 stall), the actuators are capped here
 
 # standing pose (rad): legs bent, neck down so the jaw rests on the floor, tail down to the floor
-STAND = dict(hip_pitch=-0.7, knee=1.4, neck_pitch=0.4, tail_pitch=-0.9, jaw=0.0)
+STAND = dict(hip_pitch=-0.7, knee=1.4, neck_pitch=0.25, tail_pitch=-0.9, jaw=0.0)
 
 # gait settings; --search tunes these
 GAIT = dict(
@@ -81,6 +81,7 @@ class Sim:
             self.randomize()
         self.d = mujoco.MjData(self.m)
         self.names = [self.m.actuator(i).name for i in range(self.m.nu)]
+        self.jaw = None
         self.reset()
 
     def randomize(self):
@@ -115,6 +116,8 @@ class Sim:
             self.set_targets(gait_targets(t - 1.0, g, ramp=min(1.0, (t - 1.0) / 2.0)))
         else:
             self.set_targets(stand_targets())
+        if self.jaw is not None:                      # the show sets the jaw by itself
+            self.d.ctrl[self.names.index("jaw")] = self.jaw
         hips = self.m.body("hips").id
         self.d.xfrc_applied[hips, :] = 0
         for (tp, f) in self.pushes:
@@ -247,13 +250,16 @@ def pretty_video(path, seconds=16.0, w=1280, h=720, fps=30):
                              "-r", str(fps), "-i", "-", "-pix_fmt", "yuv420p", "-vcodec", "libx264", path],
                             stdin=subprocess.PIPE)
     every = int(round(1.0 / (fps * m.opt.timestep)))
-    jaw = sim.names.index("jaw")
     k = 0
     while d.time < seconds:
+        sim.jaw = gape(d.time)
         sim.step(d.time > 3.5)
-        d.ctrl[jaw] = gape(d.time)
         if k % every == 0:
-            cam.distance, cam.elevation, cam.azimuth = 0.75, -10, 40 + 8 * d.time
+            if gape(d.time) > 0.05:      # close-up on the face while the jaw is open
+                cam.trackbodyid, cam.distance, cam.elevation, cam.azimuth = m.body("head").id, 0.45, -6, 75
+            else:
+                cam.trackbodyid = m.body("chest").id
+                cam.distance, cam.elevation, cam.azimuth = 0.75, -10, 40 + 8 * d.time
             r.update_scene(d, cam, opt)
             proc.stdin.write(r.render().tobytes())
         k += 1

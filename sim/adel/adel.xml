@@ -86,39 +86,49 @@
           <joint name="neck_pitch" axis="0 1 0" range="-0.6 1.4"/>
           <geom name="neck" type="capsule" fromto="0 0 0 0.05 0 0" size="0.022" mass="0.06"/>
           <geom class="skin" type="ellipsoid" pos="0.025 0 0.006" size="0.042 0.032 0.032"/>
-          <body name="head" pos="0.05 0 0">
-            <geom name="skull" type="box" pos="0.045 0 0.01" size="0.045 0.036 0.024" mass="0.12"/>
-            <geom name="chin" class="skid" type="sphere" pos="0.06 0 -0.022" size="0.014" mass="0.01"/>
-              <geom class="skin" type="ellipsoid" pos="0.05 0 0.016" size="0.075 0.052 0.034"/>
-              <geom class="skin" type="ellipsoid" pos="0.1 0 0.03" size="0.03 0.035 0.018"/>
-              <geom class="flesh" type="ellipsoid" pos="0.05 0 -0.012" size="0.06 0.042 0.01"/>
-              <geom class="eye" type="sphere" pos="0.03 0.04 0.032" size="0.007"/>
-              <geom class="eye" type="sphere" pos="0.03 -0.04 0.032" size="0.007"/>
-              <geom class="bone" type="capsule" fromto="-0.01 0 0.045 -0.04 0 0.075" size="0.005"/>
-              <geom class="bone" type="capsule" fromto="0.01 0 0.045 -0.019999999999999997 0 0.075" size="0.005"/>
-              <geom class="bone" type="capsule" fromto="0.02 0.042 -0.006 0.02 0.042 -0.03" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.02 -0.042 -0.006 0.02 -0.042 -0.03" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.045 0.042 -0.006 0.045 0.042 -0.03" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.045 -0.042 -0.006 0.045 -0.042 -0.03" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.07 0.042 -0.006 0.07 0.042 -0.03" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.07 -0.042 -0.006 0.07 -0.042 -0.03" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.095 0.042 -0.006 0.095 0.042 -0.03" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.095 -0.042 -0.006 0.095 -0.042 -0.03" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.115 0.02 -0.004 0.115 0.02 -0.028" size="0.0035"/>
-              <geom class="bone" type="capsule" fromto="0.115 -0.02 -0.004 0.115 -0.02 -0.028" size="0.0035"/>
-            <body name="jaw" pos="0.005 0 -0.012">
-              <joint name="jaw" axis="0 1 0" range="-0.05 0.9"/>
-              <geom name="jaw" class="skid" type="box" pos="0.042 0 -0.008" size="0.04 0.03 0.008" mass="0.095" rgba="0.55 0.3 0.28 1"/>
-                <geom class="skin" type="ellipsoid" pos="0.048 0 -0.012" size="0.07 0.05 0.018"/>
-                <geom class="flesh" type="ellipsoid" pos="0.048 0 0.002" size="0.055 0.036 0.006"/>
-                <geom class="bone" type="capsule" fromto="0.025 0.04 0.0 0.025 0.04 0.024" size="0.0035"/>
-                <geom class="bone" type="capsule" fromto="0.025 -0.04 0.0 0.025 -0.04 0.024" size="0.0035"/>
-                <geom class="bone" type="capsule" fromto="0.05 0.04 0.0 0.05 0.04 0.024" size="0.0035"/>
-                <geom class="bone" type="capsule" fromto="0.05 -0.04 0.0 0.05 -0.04 0.024" size="0.0035"/>
-                <geom class="bone" type="capsule" fromto="0.075 0.04 0.0 0.075 0.04 0.024" size="0.0035"/>
-                <geom class="bone" type="capsule" fromto="0.075 -0.04 0.0 0.075 -0.04 0.024" size="0.0035"/>
-                <geom class="bone" type="capsule" fromto="0.1 0.04 0.0 0.1 0.04 0.024" size="0.0035"/>
-                <geom class="bone" type="capsule" fromto="0.1 -0.04 0.0 0.1 -0.04 0.024" size="0.0035"/>
+          <!-- head: the Gaping Jaw. The whole head is a mouth split in the middle, hinged at the back;
+               it is tilted up a little, and the big lower jaw is the skid it rests on -->
+          <body name="head" pos="0.05 0 0" euler="0 -0.3 0">
+            <geom name="skull" type="box" pos="0.07 0 0.022" size="0.065 0.045 0.022" mass="0.13"/>
+            <geom class="skin" type="ellipsoid" pos="0.072 0 0.012" size="0.078 0.056 0.04"/>
+            <geom class="skin" type="ellipsoid" pos="0.035 0 0.035" size="0.04 0.045 0.025"/>
+            <geom class="flesh" type="ellipsoid" pos="0.072 0 -0.018" size="0.066 0.047 0.012"/>
+            <geom class="eye" type="sphere" pos="0.025 0.047 0.03" size="0.007"/>
+            <geom class="eye" type="sphere" pos="0.025 -0.047 0.03" size="0.007"/>
+            <geom class="bone" type="capsule" fromto="0.015 0.03 0.045 -0.045 0.05 0.075" size="0.006"/>
+            <geom class="bone" type="capsule" fromto="0.015 -0.03 0.045 -0.045 -0.05 0.075" size="0.006"/>
+            <geom class="bone" type="capsule" fromto="0.05 0 0.05 0.03 0 0.075" size="0.005"/>
+            <geom class="bone" type="capsule" fromto="0.020 0.028 -0.012 0.020 0.028 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.020 -0.028 -0.012 0.020 -0.028 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.040 0.038 -0.012 0.040 0.038 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.040 -0.038 -0.012 0.040 -0.038 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.060 0.043 -0.012 0.060 0.043 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.060 -0.043 -0.012 0.060 -0.043 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.080 0.044 -0.012 0.080 0.044 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.080 -0.044 -0.012 0.080 -0.044 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.100 0.041 -0.012 0.100 0.041 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.100 -0.041 -0.012 0.100 -0.041 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.120 0.034 -0.012 0.120 0.034 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.120 -0.034 -0.012 0.120 -0.034 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.138 0.021 -0.012 0.138 0.021 -0.036" size="0.0042"/>
+            <geom class="bone" type="capsule" fromto="0.138 -0.021 -0.012 0.138 -0.021 -0.036" size="0.0042"/>
+            <body name="jaw" pos="0 0 -0.006">
+              <joint name="jaw" axis="0 1 0" range="-0.05 1.0"/>
+              <geom name="jaw" class="skid" type="box" pos="0.07 0 -0.026" size="0.065 0.042 0.014" mass="0.1" rgba="0.55 0.3 0.28 1"/>
+              <geom class="skin" type="ellipsoid" pos="0.072 0 -0.012" size="0.078 0.054 0.04"/>
+              <geom class="flesh" type="ellipsoid" pos="0.072 0 0.012" size="0.064 0.045 0.01"/>
+              <geom class="bone" type="capsule" fromto="0.030 0.034 0.006 0.030 0.034 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.030 -0.034 0.006 0.030 -0.034 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.050 0.041 0.006 0.050 0.041 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.050 -0.041 0.006 0.050 -0.041 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.070 0.044 0.006 0.070 0.044 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.070 -0.044 0.006 0.070 -0.044 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.090 0.043 0.006 0.090 0.043 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.090 -0.043 0.006 0.090 -0.043 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.110 0.038 0.006 0.110 0.038 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.110 -0.038 0.006 0.110 -0.038 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.130 0.028 0.006 0.130 0.028 0.03" size="0.0042"/>
+              <geom class="bone" type="capsule" fromto="0.130 -0.028 0.006 0.130 -0.028 0.03" size="0.0042"/>
             </body>
           </body>
         </body>
