@@ -47,5 +47,9 @@ Results now: walks about 52 cm in 20 s; stays up in 8 of 8 random worlds while w
 10 for the whole rear-up show (both with pushes). Walking needs at most about 74% of a servo's
 strength; opening the mouth while it rests on the floor pushes the mouth servo to its cap.
 
+Stronger hips: `--sts3250 hips` swaps the two hip pitch servos for the Feetech STS3250 (about 4.9 N*m,
+same size and bus). The hips then peak at 42% while walking (73% before) and 56% in the rear-up
+(98% before). `--sts3250 hips_knees` also swaps the knees (42% -> 24%); nothing else changes.
+
 Next step: train the gait with reinforcement learning (on a GPU, e.g. an RTX 5080), and later
 imitate an animation of the creature's walk so it moves with its heavy, dragging style.

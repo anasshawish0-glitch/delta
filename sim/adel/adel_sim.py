@@ -11,6 +11,7 @@ each of the 15 servos (STS3215, 2.8 N*m max) is working.
     python adel_sim.py --video a.mp4   no window: render a video of the physics shapes (needs ffmpeg)
     python adel_sim.py --pretty a.mp4  no window: render it with its skin: rears up, roars, walks (needs ffmpeg)
     python adel_sim.py --show          no window: the rear-up show in 10 random worlds
+    add --sts3250 hips (or hips_knees) to any of these: those servos become the stronger STS3250
     python adel_sim.py --search        no window: try many gait settings and print the best ones
 """
 import argparse
@@ -24,6 +25,10 @@ import mujoco
 HERE = os.path.dirname(os.path.abspath(__file__))
 XML = os.path.join(HERE, "adel.xml")
 MAX_TORQUE = 2.8   # N*m, STS3215 at 12 V (about 2.9 stall), the actuators are capped here
+STS3250 = 4.9      # N*m, Feetech STS3250 at 12 V (about 50 kg*cm), same size and bus as the STS3215
+STRONG = {}        # servos swapped for STS3250: name -> cap (N*m); --sts3250 fills this
+STRONG_SETS = {"hips": ["hip_pitch_l", "hip_pitch_r"],
+               "hips_knees": ["hip_pitch_l", "hip_pitch_r", "knee_l", "knee_r"]}
 
 # standing pose (rad): legs bent, neck down so the jaw rests on the floor, tail down to the floor
 STAND = dict(hip_pitch=-0.7, knee=1.4, neck_pitch=0.5, neck2_pitch=-0.5, tail_pitch=-0.9, jaw=0.0)
@@ -77,6 +82,8 @@ def gait_targets(t, g, ramp=1.0):
 class Sim:
     def __init__(self, randomize=False, seed=None):
         self.m = mujoco.MjModel.from_xml_path(XML)
+        for n, cap in STRONG.items():                 # stronger servos: same stiffness, higher cap
+            self.m.actuator(n).forcerange[:] = (-cap, cap)
         self.rng = np.random.default_rng(seed)
         self.pushes = []
         if randomize:
@@ -178,8 +185,9 @@ def run_test(seconds=20.0, g=GAIT, randomize=False, seed=None, quiet=False):
               f" weight {sim.m.body_mass.sum() * 9.81:.1f} N")
         print("servo peak torque (N*m) and % of 2.8:")
         for k, v in res["load"].items():
-            bar = "#" * int(20 * min(1, v / MAX_TORQUE))
-            print(f"  {k:12s} {v:4.2f}  {100 * v / MAX_TORQUE:5.1f}%  {bar}")
+            cap = STRONG.get(k, MAX_TORQUE)
+            bar = "#" * int(20 * min(1, v / cap))
+            print(f"  {k:12s} {v:4.2f}  {100 * v / cap:5.1f}% of {cap}  {bar}")
     return res
 
 
@@ -368,8 +376,11 @@ if __name__ == "__main__":
     ap.add_argument("--video")
     ap.add_argument("--pretty")
     ap.add_argument("--show", action="store_true")
+    ap.add_argument("--sts3250", choices=list(STRONG_SETS), help="swap these servos for the stronger STS3250")
     ap.add_argument("--seed", type=int)
     a = ap.parse_args()
+    if a.sts3250:
+        STRONG.update({n: STS3250 for n in STRONG_SETS[a.sts3250]})
     if a.search:
         search()
     elif a.test:
