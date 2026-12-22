@@ -21,6 +21,7 @@ for show. 15 servos modelled on the Feetech STS3215 at 12 V (capped at 2.8 N*m).
     python adel_sim.py --random     # a different world each run: weights, floor grip, weaker servos, pushes
     python adel_sim.py --test       # no window: how far it walks in 20 s, load on each contact, servo loads
     python adel_sim.py --search     # no window: tries many gait settings and lists the best
+    python adel_sim.py --pretty a.mp4  # no window: a video with its skin, opening its jaw (needs ffmpeg)
 
 The viewer shows the contact points (where it touches the floor), the force on each one, and the
 centre of mass.
@@ -28,6 +29,9 @@ centre of mass.
 ## What is in it
 
 - `adel.xml`: the robot (MuJoCo model): bodies, masses, joints, the 15 servos.
+- The skin (jaws with teeth, red mouth, glowing eyes, back and tail spikes, folded wings, claws) is
+  drawn only: no mass and no collisions, so it does not change the physics. In the viewer, press 0
+  to hide the physics shapes and see only the skin.
 - `make_tail.py`: rebuilds the tail with any number of vertebrae and spring stiffness.
 - `adel_sim.py`: a scripted gait (no learning yet): each leg in turn lifts and swings forward while
   the body leans over the other foot, the head lifts a little to unload the chin as the body is

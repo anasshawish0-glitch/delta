@@ -21,6 +21,12 @@
     <default class="show">   <!-- wings: no collisions -->
       <geom contype="0" conaffinity="0" rgba="0.33 0.30 0.36 0.85"/>
     </default>
+    <default class="skin">   <!-- the look only: no mass, no collisions, drawn in group 1 -->
+      <geom contype="0" conaffinity="0" density="0" group="1" rgba="0.16 0.15 0.18 1"/>
+      <default class="bone"><geom rgba="0.86 0.82 0.72 1"/></default>
+      <default class="flesh"><geom rgba="0.55 0.16 0.14 1"/></default>
+      <default class="eye"><geom rgba="1 0.15 0.1 1" material="glow"/></default>
+    </default>
   </default>
 
   <visual>
@@ -31,43 +37,88 @@
   <asset>
     <texture name="grid" type="2d" builtin="checker" rgb1="0.82 0.84 0.88" rgb2="0.74 0.76 0.8" width="512" height="512"/>
     <material name="floor" texture="grid" texrepeat="12 12"/>
+    <material name="glow" emission="1" rgba="1 0.15 0.1 1"/>
   </asset>
 
   <worldbody>
     <light pos="0 0 2" dir="0 0 -1" diffuse="0.6 0.6 0.6"/>
-    <geom name="floor" type="plane" size="6 6 0.1" material="floor" contype="1" conaffinity="2"/>
+    <geom name="floor" type="plane" size="6 6 0.1" material="floor" contype="1" conaffinity="2" group="2"/>
 
     <!-- hips (rear half of the body): the legs, the tail and the waist joint hang off it -->
     <body name="hips" pos="0 0 0.15">
       <freejoint name="root"/>
       <geom name="hips" type="box" size="0.045 0.045 0.03" mass="0.45"/>
       <site name="com_marker" pos="0 0 0" size="0.005"/>
+      <geom class="skin" type="ellipsoid" pos="0 0 0.01" size="0.062 0.056 0.046"/>
+      <geom class="bone" type="capsule" fromto="-0.035 0 0.045 -0.05500000000000001 0 0.08" size="0.006"/>
+      <geom class="bone" type="capsule" fromto="0.0 0 0.045 -0.02 0 0.08" size="0.006"/>
+      <geom class="bone" type="capsule" fromto="0.03 0 0.045 0.009999999999999998 0 0.08" size="0.006"/>
 
       <!-- front half of the body, on a waist joint that swings it left and right -->
       <body name="chest" pos="0.045 0 0.005">
         <joint name="waist_yaw" axis="0 0 1" range="-0.5 0.5"/>
         <geom name="chest" type="box" pos="0.05 0 0" size="0.05 0.048 0.034" mass="0.55"/>
+        <geom class="skin" type="ellipsoid" pos="0.05 0 0.012" size="0.072 0.062 0.052"/>
+        <geom class="bone" type="capsule" fromto="0.02 0 0.05 0.0 0 0.095" size="0.007"/>
+        <geom class="bone" type="capsule" fromto="0.05 0 0.05 0.030000000000000002 0 0.095" size="0.007"/>
+        <geom class="bone" type="capsule" fromto="0.08 0 0.05 0.06 0 0.095" size="0.007"/>
 
         <!-- folded wings on the back (show only) -->
         <body name="wing_l" pos="0.04 0.03 0.034">
           <joint name="wing_l" axis="1 0 0" range="-1.4 0.2"/>
           <geom class="show" type="box" pos="-0.04 0.012 0.03" size="0.07 0.004 0.04" euler="0.4 0 0" mass="0.085"/>
+          <geom class="skin" type="ellipsoid" pos="-0.05 0.016 0.05" size="0.11 0.005 0.05" euler="0.5 0 0" rgba="0.22 0.2 0.24 1"/>
+          <geom class="bone" type="capsule" fromto="0.02 0.008 0.02 -0.15 0.03 0.11" size="0.006"/>
+          <geom class="bone" type="capsule" fromto="-0.03 0.012 0.05 -0.16 0.025 0.05" size="0.004"/>
+          <geom class="bone" type="capsule" fromto="-0.03 0.012 0.05 -0.12 0.02 0.0" size="0.004"/>
         </body>
         <body name="wing_r" pos="0.04 -0.03 0.034">
           <joint name="wing_r" axis="1 0 0" range="-0.2 1.4"/>
           <geom class="show" type="box" pos="-0.04 -0.012 0.03" size="0.07 0.004 0.04" euler="-0.4 0 0" mass="0.085"/>
+          <geom class="skin" type="ellipsoid" pos="-0.05 -0.016 0.05" size="0.11 0.005 0.05" euler="-0.5 0 0" rgba="0.22 0.2 0.24 1"/>
+          <geom class="bone" type="capsule" fromto="0.02 -0.008 0.02 -0.15 -0.03 0.11" size="0.006"/>
+          <geom class="bone" type="capsule" fromto="-0.03 -0.012 0.05 -0.16 -0.025 0.05" size="0.004"/>
+          <geom class="bone" type="capsule" fromto="-0.03 -0.012 0.05 -0.12 -0.02 0.0" size="0.004"/>
         </body>
 
         <!-- neck and head: the neck pitches the head down until the chin rests on the floor -->
         <body name="neck" pos="0.1 0 0.01">
           <joint name="neck_pitch" axis="0 1 0" range="-0.6 1.4"/>
           <geom name="neck" type="capsule" fromto="0 0 0 0.05 0 0" size="0.022" mass="0.06"/>
+          <geom class="skin" type="ellipsoid" pos="0.025 0 0.006" size="0.042 0.032 0.032"/>
           <body name="head" pos="0.05 0 0">
             <geom name="skull" type="box" pos="0.045 0 0.01" size="0.045 0.036 0.024" mass="0.12"/>
             <geom name="chin" class="skid" type="sphere" pos="0.06 0 -0.022" size="0.014" mass="0.01"/>
+              <geom class="skin" type="ellipsoid" pos="0.05 0 0.016" size="0.075 0.052 0.034"/>
+              <geom class="skin" type="ellipsoid" pos="0.1 0 0.03" size="0.03 0.035 0.018"/>
+              <geom class="flesh" type="ellipsoid" pos="0.05 0 -0.012" size="0.06 0.042 0.01"/>
+              <geom class="eye" type="sphere" pos="0.03 0.04 0.032" size="0.007"/>
+              <geom class="eye" type="sphere" pos="0.03 -0.04 0.032" size="0.007"/>
+              <geom class="bone" type="capsule" fromto="-0.01 0 0.045 -0.04 0 0.075" size="0.005"/>
+              <geom class="bone" type="capsule" fromto="0.01 0 0.045 -0.019999999999999997 0 0.075" size="0.005"/>
+              <geom class="bone" type="capsule" fromto="0.02 0.042 -0.006 0.02 0.042 -0.03" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.02 -0.042 -0.006 0.02 -0.042 -0.03" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.045 0.042 -0.006 0.045 0.042 -0.03" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.045 -0.042 -0.006 0.045 -0.042 -0.03" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.07 0.042 -0.006 0.07 0.042 -0.03" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.07 -0.042 -0.006 0.07 -0.042 -0.03" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.095 0.042 -0.006 0.095 0.042 -0.03" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.095 -0.042 -0.006 0.095 -0.042 -0.03" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.115 0.02 -0.004 0.115 0.02 -0.028" size="0.0035"/>
+              <geom class="bone" type="capsule" fromto="0.115 -0.02 -0.004 0.115 -0.02 -0.028" size="0.0035"/>
             <body name="jaw" pos="0.005 0 -0.012">
               <joint name="jaw" axis="0 1 0" range="-0.05 0.9"/>
               <geom name="jaw" class="skid" type="box" pos="0.042 0 -0.008" size="0.04 0.03 0.008" mass="0.095" rgba="0.55 0.3 0.28 1"/>
+                <geom class="skin" type="ellipsoid" pos="0.048 0 -0.012" size="0.07 0.05 0.018"/>
+                <geom class="flesh" type="ellipsoid" pos="0.048 0 0.002" size="0.055 0.036 0.006"/>
+                <geom class="bone" type="capsule" fromto="0.025 0.04 0.0 0.025 0.04 0.024" size="0.0035"/>
+                <geom class="bone" type="capsule" fromto="0.025 -0.04 0.0 0.025 -0.04 0.024" size="0.0035"/>
+                <geom class="bone" type="capsule" fromto="0.05 0.04 0.0 0.05 0.04 0.024" size="0.0035"/>
+                <geom class="bone" type="capsule" fromto="0.05 -0.04 0.0 0.05 -0.04 0.024" size="0.0035"/>
+                <geom class="bone" type="capsule" fromto="0.075 0.04 0.0 0.075 0.04 0.024" size="0.0035"/>
+                <geom class="bone" type="capsule" fromto="0.075 -0.04 0.0 0.075 -0.04 0.024" size="0.0035"/>
+                <geom class="bone" type="capsule" fromto="0.1 0.04 0.0 0.1 0.04 0.024" size="0.0035"/>
+                <geom class="bone" type="capsule" fromto="0.1 -0.04 0.0 0.1 -0.04 0.024" size="0.0035"/>
             </body>
           </body>
         </body>
@@ -80,26 +131,38 @@
         <joint name="tail_yaw" axis="0 0 1" range="-0.7 0.7"/>
         <joint name="tail_pitch" axis="0 1 0" range="-1.4 0.5"/>
         <geom name="tail" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0180" mass="0.0462"/>
+        <geom class="skin" type="capsule" fromto="0 0 0 -0.055 0 0" size="0.0216"/>
+        <geom class="bone" type="capsule" fromto="-0.0275 0 0.0180 -0.0395 0 0.0360" size="0.0054"/>
         <body name="tail2" pos="-0.0550 0 0">
           <joint name="vert_pitch2" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
           <joint name="vert_yaw2" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
           <geom name="tail2" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0160" mass="0.0410"/>
+          <geom class="skin" type="capsule" fromto="0 0 0 -0.055 0 0" size="0.0192"/>
+          <geom class="bone" type="capsule" fromto="-0.0275 0 0.0160 -0.0395 0 0.0320" size="0.0048"/>
           <body name="tail3" pos="-0.0550 0 0">
             <joint name="vert_pitch3" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
             <joint name="vert_yaw3" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
             <geom name="tail3" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0140" mass="0.0359"/>
+            <geom class="skin" type="capsule" fromto="0 0 0 -0.055 0 0" size="0.0168"/>
+            <geom class="bone" type="capsule" fromto="-0.0275 0 0.0140 -0.0395 0 0.0280" size="0.0042"/>
             <body name="tail4" pos="-0.0550 0 0">
               <joint name="vert_pitch4" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
               <joint name="vert_yaw4" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
               <geom name="tail4" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0120" mass="0.0308"/>
+              <geom class="skin" type="capsule" fromto="0 0 0 -0.055 0 0" size="0.0144"/>
+              <geom class="bone" type="capsule" fromto="-0.0275 0 0.0120 -0.0395 0 0.0240" size="0.0036"/>
               <body name="tail5" pos="-0.0550 0 0">
                 <joint name="vert_pitch5" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
                 <joint name="vert_yaw5" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
                 <geom name="tail5" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0100" mass="0.0256"/>
+                <geom class="skin" type="capsule" fromto="0 0 0 -0.055 0 0" size="0.0120"/>
+                <geom class="bone" type="capsule" fromto="-0.0275 0 0.0100 -0.0395 0 0.0200" size="0.0030"/>
                 <body name="tail6" pos="-0.0550 0 0">
                   <joint name="vert_pitch6" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
                   <joint name="vert_yaw6" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
                   <geom name="tail_tip" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0080" mass="0.0205"/>
+                  <geom class="skin" type="capsule" fromto="0 0 0 -0.055 0 0" size="0.0096"/>
+                  <geom class="bone" type="capsule" fromto="-0.0275 0 0.0080 -0.0395 0 0.0160" size="0.0030"/>
                 </body>
               </body>
             </body>
@@ -112,12 +175,18 @@
         <joint name="hip_roll_l" axis="1 0 0" range="-0.5 0.5"/>
         <joint name="hip_pitch_l" axis="0 1 0" range="-1.6 0.8"/>
         <geom type="capsule" fromto="0 0 0 0 0 -0.07" size="0.018" mass="0.13"/>
+        <geom class="skin" type="ellipsoid" pos="0 0 -0.033" size="0.032 0.03 0.048"/>
         <body name="shin_l" pos="0 0 -0.07">
           <joint name="knee_l" axis="0 1 0" range="-0.1 2.2"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.07" size="0.015" mass="0.075"/>
+          <geom class="skin" type="ellipsoid" pos="0 0 -0.035" size="0.023 0.021 0.044"/>
           <body name="foot_l" pos="0 0 -0.07">
             <joint name="ankle_l" axis="0 1 0" range="-1.4 1.0"/>
             <geom name="foot_l" type="box" pos="0.012 0 -0.008" size="0.038 0.026 0.007" mass="0.07"/>
+            <geom class="skin" type="ellipsoid" pos="0.01 0 -0.006" size="0.04 0.03 0.011"/>
+            <geom class="bone" type="capsule" fromto="0.04 0.018 -0.008 0.066 0.018 -0.014" size="0.0045"/>
+            <geom class="bone" type="capsule" fromto="0.04 0 -0.008 0.066 0 -0.014" size="0.0045"/>
+            <geom class="bone" type="capsule" fromto="0.04 -0.018 -0.008 0.066 -0.018 -0.014" size="0.0045"/>
           </body>
         </body>
       </body>
@@ -125,12 +194,18 @@
         <joint name="hip_roll_r" axis="1 0 0" range="-0.5 0.5"/>
         <joint name="hip_pitch_r" axis="0 1 0" range="-1.6 0.8"/>
         <geom type="capsule" fromto="0 0 0 0 0 -0.07" size="0.018" mass="0.13"/>
+        <geom class="skin" type="ellipsoid" pos="0 0 -0.033" size="0.032 0.03 0.048"/>
         <body name="shin_r" pos="0 0 -0.07">
           <joint name="knee_r" axis="0 1 0" range="-0.1 2.2"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.07" size="0.015" mass="0.075"/>
+          <geom class="skin" type="ellipsoid" pos="0 0 -0.035" size="0.023 0.021 0.044"/>
           <body name="foot_r" pos="0 0 -0.07">
             <joint name="ankle_r" axis="0 1 0" range="-1.4 1.0"/>
             <geom name="foot_r" type="box" pos="0.012 0 -0.008" size="0.038 0.026 0.007" mass="0.07"/>
+            <geom class="skin" type="ellipsoid" pos="0.01 0 -0.006" size="0.04 0.03 0.011"/>
+            <geom class="bone" type="capsule" fromto="0.04 0.018 -0.008 0.066 0.018 -0.014" size="0.0045"/>
+            <geom class="bone" type="capsule" fromto="0.04 0 -0.008 0.066 0 -0.014" size="0.0045"/>
+            <geom class="bone" type="capsule" fromto="0.04 -0.018 -0.008 0.066 -0.018 -0.014" size="0.0045"/>
           </body>
         </body>
       </body>

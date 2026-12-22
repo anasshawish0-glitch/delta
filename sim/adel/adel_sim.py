@@ -8,7 +8,8 @@ each of the 15 servos (STS3215, 2.8 N*m max) is working.
     python adel_sim.py --stand         just stand
     python adel_sim.py --random        new random world every run: weight, floor grip, weaker servos, pushes
     python adel_sim.py --test          no window: walk 20 s and print how far it got and the servo loads
-    python adel_sim.py --video a.mp4   no window: render a video (needs ffmpeg)
+    python adel_sim.py --video a.mp4   no window: render a video of the physics shapes (needs ffmpeg)
+    python adel_sim.py --pretty a.mp4  no window: render it with its skin, opening its jaw (needs ffmpeg)
     python adel_sim.py --search        no window: try many gait settings and print the best ones
 """
 import argparse
@@ -222,6 +223,44 @@ def video(path, seconds=16.0, randomize=False, seed=None, w=960, h=540, fps=30):
     proc.wait()
 
 
+def gape(t):
+    """jaw target for the show: opens wide twice"""
+    for a, b in ((1.5, 3.5), (10.0, 11.8)):
+        if a <= t <= b:
+            x = (t - a) / (b - a)
+            return 0.85 * math.sin(math.pi * min(1.0, x * 1.4)) if x < 0.72 else 0.85 * (1 - (x - 0.72) / 0.28)
+    return 0.0
+
+
+def pretty_video(path, seconds=16.0, w=1280, h=720, fps=30):
+    """the skin only (physics shapes hidden), slow orbiting camera, jaw opening"""
+    import subprocess
+    sim = Sim()
+    m, d = sim.m, sim.d
+    r = mujoco.Renderer(m, h, w)
+    opt = mujoco.MjvOption()
+    opt.geomgroup[0] = 0          # hide the physics shapes, keep the skin (1) and the floor (2)
+    cam = mujoco.MjvCamera()
+    cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+    cam.trackbodyid = m.body("chest").id
+    proc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
+                             "-r", str(fps), "-i", "-", "-pix_fmt", "yuv420p", "-vcodec", "libx264", path],
+                            stdin=subprocess.PIPE)
+    every = int(round(1.0 / (fps * m.opt.timestep)))
+    jaw = sim.names.index("jaw")
+    k = 0
+    while d.time < seconds:
+        sim.step(d.time > 3.5)
+        d.ctrl[jaw] = gape(d.time)
+        if k % every == 0:
+            cam.distance, cam.elevation, cam.azimuth = 0.75, -10, 40 + 8 * d.time
+            r.update_scene(d, cam, opt)
+            proc.stdin.write(r.render().tobytes())
+        k += 1
+    proc.stdin.close()
+    proc.wait()
+
+
 def viewer(walk=True, randomize=False):
     import mujoco.viewer
     sim = Sim(randomize)
@@ -255,12 +294,15 @@ if __name__ == "__main__":
     ap.add_argument("--test", action="store_true")
     ap.add_argument("--search", action="store_true")
     ap.add_argument("--video")
+    ap.add_argument("--pretty")
     ap.add_argument("--seed", type=int)
     a = ap.parse_args()
     if a.search:
         search()
     elif a.test:
         run_test(randomize=a.random, seed=a.seed)
+    elif a.pretty:
+        pretty_video(a.pretty)
     elif a.video:
         video(a.video, randomize=a.random, seed=a.seed)
     else:
