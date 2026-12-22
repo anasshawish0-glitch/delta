@@ -1,0 +1,36 @@
+# Adel in MuJoCo
+
+A first physics model of a wyvern-like Souls beast (inspired by Adel, Baron of Night): about 50 cm
+from snout to tail tip and 2.1 kg, standing on **two legs, the chin and the tail tip**. The wings are
+for show. 15 servos modelled on the Feetech STS3215 at 12 V (capped at 2.8 N*m).
+
+| Part | Servos |
+|------|--------|
+| Legs: hip roll, hip pitch, knee, ankle (x2) | 8 |
+| Neck pitch (puts the chin on the floor) | 1 |
+| Jaw | 1 |
+| Tail yaw and pitch (the tail tip drags on the floor) | 2 |
+| Waist yaw (the heavy side-to-side sway) | 1 |
+| Wings, open / fold (show only) | 2 |
+
+## Run it (Windows, macOS or Linux)
+
+    pip install mujoco matplotlib
+    python adel_sim.py              # walks in the viewer; Ctrl + right-drag pushes it
+    python adel_sim.py --stand      # stands still
+    python adel_sim.py --random     # a different world each run: weights, floor grip, weaker servos, pushes
+    python adel_sim.py --test       # no window: how far it walks in 20 s, load on each contact, servo loads
+    python adel_sim.py --search     # no window: tries many gait settings and lists the best
+
+The viewer shows the contact points (where it touches the floor), the force on each one, and the
+centre of mass.
+
+## What is in it
+
+- `adel.xml`: the robot (MuJoCo model): bodies, masses, joints, the 15 servos.
+- `adel_sim.py`: a scripted gait (no learning yet): each leg in turn lifts and swings forward while
+  the body leans over the other foot, the head lifts a little to unload the chin as the body is
+  pushed forward, and the tail and waist sway. `GAIT` at the top of the file holds its settings.
+
+Next step: train the gait with reinforcement learning (on a GPU, e.g. an RTX 5080), and later
+imitate an animation of the creature's walk so it moves with its heavy, dragging style.

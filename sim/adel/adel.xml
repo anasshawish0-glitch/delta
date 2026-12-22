@@ -1,0 +1,132 @@
+<!--
+  Adel-like wyvern, about 50 cm from snout to tail tip, about 2.1 kg.
+  It stands on two legs, the chin and the tail tip (four ground contacts); the wings are for show.
+  15 servos, modelled on the Feetech STS3215 (12 V): about 2.9 N*m stall torque, so the actuators
+  are capped at 2.8 N*m. Each servo weighs 55 g, counted in the body it sits in.
+
+  Frame: x forward, y left, z up. Positive pitch about y turns a link that points down toward
+  the back, and a link that points forward toward the ground.
+-->
+<mujoco model="adel">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.002" integrator="implicitfast"/>
+
+  <default>
+    <joint damping="0.6" armature="0.005" frictionloss="0.03"/>
+    <geom contype="1" conaffinity="1" friction="1.0 0.02 0.002" rgba="0.45 0.4 0.48 1"/>
+    <position kp="18" kv="0.4" forcerange="-2.8 2.8" ctrlrange="-3 3"/>
+    <default class="skid">   <!-- chin and tail tip: smooth printed skids that slide on the floor -->
+      <geom friction="0.35 0.02 0.002" rgba="0.75 0.35 0.2 1"/>
+    </default>
+    <default class="show">   <!-- wings: no collisions -->
+      <geom contype="0" conaffinity="0" rgba="0.33 0.30 0.36 0.85"/>
+    </default>
+  </default>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <headlight ambient="0.5 0.5 0.5" diffuse="0.7 0.7 0.7"/>
+  </visual>
+
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.82 0.84 0.88" rgb2="0.74 0.76 0.8" width="512" height="512"/>
+    <material name="floor" texture="grid" texrepeat="12 12"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 0 2" dir="0 0 -1" diffuse="0.6 0.6 0.6"/>
+    <geom name="floor" type="plane" size="6 6 0.1" material="floor"/>
+
+    <!-- hips (rear half of the body): the legs, the tail and the waist joint hang off it -->
+    <body name="hips" pos="0 0 0.15">
+      <freejoint name="root"/>
+      <geom name="hips" type="box" size="0.045 0.045 0.03" mass="0.45"/>
+      <site name="com_marker" pos="0 0 0" size="0.005"/>
+
+      <!-- front half of the body, on a waist joint that swings it left and right -->
+      <body name="chest" pos="0.045 0 0.005">
+        <joint name="waist_yaw" axis="0 0 1" range="-0.5 0.5"/>
+        <geom name="chest" type="box" pos="0.05 0 0" size="0.05 0.048 0.034" mass="0.55"/>
+
+        <!-- folded wings on the back (show only) -->
+        <body name="wing_l" pos="0.04 0.03 0.034">
+          <joint name="wing_l" axis="1 0 0" range="-1.4 0.2"/>
+          <geom class="show" type="box" pos="-0.04 0.012 0.03" size="0.07 0.004 0.04" euler="0.4 0 0" mass="0.085"/>
+        </body>
+        <body name="wing_r" pos="0.04 -0.03 0.034">
+          <joint name="wing_r" axis="1 0 0" range="-0.2 1.4"/>
+          <geom class="show" type="box" pos="-0.04 -0.012 0.03" size="0.07 0.004 0.04" euler="-0.4 0 0" mass="0.085"/>
+        </body>
+
+        <!-- neck and head: the neck pitches the head down until the chin rests on the floor -->
+        <body name="neck" pos="0.1 0 0.01">
+          <joint name="neck_pitch" axis="0 1 0" range="-0.6 1.4"/>
+          <geom name="neck" type="capsule" fromto="0 0 0 0.05 0 0" size="0.022" mass="0.06"/>
+          <body name="head" pos="0.05 0 0">
+            <geom name="skull" type="box" pos="0.045 0 0.01" size="0.045 0.036 0.024" mass="0.12"/>
+            <geom name="chin" class="skid" type="sphere" pos="0.06 0 -0.022" size="0.014" mass="0.01"/>
+            <body name="jaw" pos="0.005 0 -0.012">
+              <joint name="jaw" axis="0 1 0" range="-0.05 0.9"/>
+              <geom name="jaw" class="skid" type="box" pos="0.042 0 -0.008" size="0.04 0.03 0.008" mass="0.095" rgba="0.55 0.3 0.28 1"/>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <!-- tail: yaw then pitch at the root; the tip is a skid that drags on the floor -->
+      <body name="tail" pos="-0.045 0 0">
+        <joint name="tail_yaw" axis="0 0 1" range="-0.7 0.7"/>
+        <joint name="tail_pitch" axis="0 1 0" range="-1.4 0.5"/>
+        <geom name="tail" type="capsule" fromto="0 0 0 -0.2 0 0" size="0.016" mass="0.15"/>
+        <geom name="tail_tip" class="skid" type="sphere" pos="-0.2 0 0" size="0.016" mass="0.01"/>
+      </body>
+
+      <!-- legs: hip roll, hip pitch, knee, ankle -->
+      <body name="thigh_l" pos="0.01 0.055 -0.02">
+        <joint name="hip_roll_l" axis="1 0 0" range="-0.5 0.5"/>
+        <joint name="hip_pitch_l" axis="0 1 0" range="-1.6 0.8"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -0.07" size="0.018" mass="0.13"/>
+        <body name="shin_l" pos="0 0 -0.07">
+          <joint name="knee_l" axis="0 1 0" range="-0.1 2.2"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.07" size="0.015" mass="0.075"/>
+          <body name="foot_l" pos="0 0 -0.07">
+            <joint name="ankle_l" axis="0 1 0" range="-1.4 1.0"/>
+            <geom name="foot_l" type="box" pos="0.012 0 -0.008" size="0.038 0.026 0.007" mass="0.07"/>
+          </body>
+        </body>
+      </body>
+      <body name="thigh_r" pos="0.01 -0.055 -0.02">
+        <joint name="hip_roll_r" axis="1 0 0" range="-0.5 0.5"/>
+        <joint name="hip_pitch_r" axis="0 1 0" range="-1.6 0.8"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -0.07" size="0.018" mass="0.13"/>
+        <body name="shin_r" pos="0 0 -0.07">
+          <joint name="knee_r" axis="0 1 0" range="-0.1 2.2"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.07" size="0.015" mass="0.075"/>
+          <body name="foot_r" pos="0 0 -0.07">
+            <joint name="ankle_r" axis="0 1 0" range="-1.4 1.0"/>
+            <geom name="foot_r" type="box" pos="0.012 0 -0.008" size="0.038 0.026 0.007" mass="0.07"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <!-- the 15 servos -->
+  <actuator>
+    <position name="hip_roll_l"  joint="hip_roll_l"/>
+    <position name="hip_pitch_l" joint="hip_pitch_l"/>
+    <position name="knee_l"      joint="knee_l"/>
+    <position name="ankle_l"     joint="ankle_l"/>
+    <position name="hip_roll_r"  joint="hip_roll_r"/>
+    <position name="hip_pitch_r" joint="hip_pitch_r"/>
+    <position name="knee_r"      joint="knee_r"/>
+    <position name="ankle_r"     joint="ankle_r"/>
+    <position name="neck_pitch"  joint="neck_pitch"/>
+    <position name="jaw"         joint="jaw"/>
+    <position name="tail_yaw"    joint="tail_yaw"/>
+    <position name="tail_pitch"  joint="tail_pitch"/>
+    <position name="waist_yaw"   joint="waist_yaw"/>
+    <position name="wing_l"      joint="wing_l"/>
+    <position name="wing_r"      joint="wing_r"/>
+  </actuator>
+</mujoco>
