@@ -24,17 +24,17 @@ XML = os.path.join(HERE, "adel.xml")
 MAX_TORQUE = 2.8   # N*m, STS3215 at 12 V (about 2.9 stall), the actuators are capped here
 
 # standing pose (rad): legs bent, neck down so the jaw rests on the floor, tail down to the floor
-STAND = dict(hip_pitch=-0.4, knee=0.8, neck_pitch=0.8, tail_pitch=-1.25, jaw=0.0)
+STAND = dict(hip_pitch=-0.7, knee=1.4, neck_pitch=0.4, tail_pitch=-0.9, jaw=0.0)
 
 # gait settings; --search tunes these
 GAIT = dict(
-    period=1.6,      # s per full cycle (left step + right step)
-    stride=0.4,      # rad hip swing forward/back
+    period=2.2,      # s per full cycle (left step + right step)
+    stride=0.5,      # rad hip swing forward/back
     lift=0.3,        # rad extra knee bend while a foot is in the air
-    shift=0.32,      # rad hip roll that moves the body over the standing foot
+    shift=0.45,      # rad hip roll that moves the body over the standing foot
     tail_sway=0.3,   # rad tail yaw that helps move the weight over the standing foot
     waist_sway=0.3,  # rad waist yaw (the heavy side-to-side sway)
-    head_lift=0.6,   # rad neck lift while the body is pushed forward (unloads the chin)
+    head_lift=0.5,   # rad neck lift while the body is pushed forward (unloads the chin)
 )
 
 
@@ -133,10 +133,11 @@ class Sim:
         for k in range(self.d.ncon):
             c = self.d.contact[k]
             mujoco.mj_contactForce(self.m, self.d, k, f)
-            for gid in (c.geom1, c.geom2):
-                nm = self.m.geom(gid).name
-                if nm and nm != "floor":
-                    loads[nm] = loads.get(nm, 0.0) + abs(f[0])
+            names = [self.m.geom(c.geom1).name, self.m.geom(c.geom2).name]
+            if "floor" not in names:
+                continue
+            nm = names[1] if names[0] == "floor" else names[0]
+            loads[nm or "leg"] = loads.get(nm or "leg", 0.0) + abs(f[0])
         return loads
 
 

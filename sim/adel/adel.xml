@@ -1,5 +1,5 @@
 <!--
-  Adel-like wyvern, about 50 cm from snout to tail tip, about 2.1 kg.
+  Adel-like wyvern, about 62 cm from snout to tail tip, about 2.1 kg.
   It stands on two legs, the chin and the tail tip (four ground contacts); the wings are for show.
   15 servos, modelled on the Feetech STS3215 (12 V): about 2.9 N*m stall torque, so the actuators
   are capped at 2.8 N*m. Each servo weighs 55 g, counted in the body it sits in.
@@ -13,7 +13,7 @@
 
   <default>
     <joint damping="0.6" armature="0.005" frictionloss="0.03"/>
-    <geom contype="1" conaffinity="1" friction="1.0 0.02 0.002" rgba="0.45 0.4 0.48 1"/>
+    <geom contype="2" conaffinity="1" friction="1.0 0.02 0.002" rgba="0.45 0.4 0.48 1"/>   <!-- robot parts touch the floor, not each other -->
     <position kp="18" kv="0.4" forcerange="-2.8 2.8" ctrlrange="-3 3"/>
     <default class="skid">   <!-- chin and tail tip: smooth printed skids that slide on the floor -->
       <geom friction="0.35 0.02 0.002" rgba="0.75 0.35 0.2 1"/>
@@ -35,7 +35,7 @@
 
   <worldbody>
     <light pos="0 0 2" dir="0 0 -1" diffuse="0.6 0.6 0.6"/>
-    <geom name="floor" type="plane" size="6 6 0.1" material="floor"/>
+    <geom name="floor" type="plane" size="6 6 0.1" material="floor" contype="1" conaffinity="2"/>
 
     <!-- hips (rear half of the body): the legs, the tail and the waist joint hang off it -->
     <body name="hips" pos="0 0 0.15">
@@ -77,8 +77,8 @@
       <body name="tail" pos="-0.045 0 0">
         <joint name="tail_yaw" axis="0 0 1" range="-0.7 0.7"/>
         <joint name="tail_pitch" axis="0 1 0" range="-1.4 0.5"/>
-        <geom name="tail" type="capsule" fromto="0 0 0 -0.2 0 0" size="0.016" mass="0.15"/>
-        <geom name="tail_tip" class="skid" type="sphere" pos="-0.2 0 0" size="0.016" mass="0.01"/>
+        <geom name="tail" type="capsule" fromto="0 0 0 -0.32 0 0" size="0.016" mass="0.2"/>
+        <geom name="tail_tip" class="skid" type="sphere" pos="-0.32 0 0" size="0.016" mass="0.01"/>
       </body>
 
       <!-- legs: hip roll, hip pitch, knee, ankle -->
