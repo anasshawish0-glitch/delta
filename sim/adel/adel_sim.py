@@ -26,12 +26,12 @@ XML = os.path.join(HERE, "adel.xml")
 MAX_TORQUE = 2.8   # N*m, STS3215 at 12 V (about 2.9 stall), the actuators are capped here
 
 # standing pose (rad): legs bent, neck down so the jaw rests on the floor, tail down to the floor
-STAND = dict(hip_pitch=-0.7, knee=1.4, neck_pitch=0.7, neck2_pitch=-0.6, tail_pitch=-0.9, jaw=0.0)
+STAND = dict(hip_pitch=-0.7, knee=1.4, neck_pitch=0.5, neck2_pitch=-0.5, tail_pitch=-0.9, jaw=0.0)
 
 # gait settings; --search tunes these
 GAIT = dict(
     period=1.8,      # s per full cycle (left step + right step)
-    stride=0.5,      # rad hip swing forward/back
+    stride=0.45,     # rad hip swing forward/back
     lift=0.3,        # rad extra knee bend while a foot is in the air
     shift=0.3,       # rad hip roll that moves the body over the standing foot
     tail_sway=0.3,   # rad tail yaw that helps move the weight over the standing foot
