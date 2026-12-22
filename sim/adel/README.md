@@ -3,7 +3,8 @@
 A first physics model of a wyvern-like Souls beast (inspired by Adel, Baron of Night): about 72 cm
 from snout to tail tip and 2.3 kg, standing on **two legs, the mouth and the tail tip**. It can also rear up
 on the two legs and the tail (3 points) with the head in the air, and roar. The wings are
-for show. 15 servos modelled on the Feetech STS3215 at 12 V (capped at 2.8 N*m).
+for show. 15 servos modelled on the Feetech STS3215 at 12 V (capped at 2.8 N*m), except the two hip pitch
+servos, which are the stronger STS3250 (about 4.9 N*m).
 
 | Part | Servos |
 |------|--------|
@@ -47,11 +48,11 @@ Results now: walks about 52 cm in 20 s; stays up in 8 of 8 random worlds while w
 10 for the whole rear-up show (both with pushes). Walking needs at most about 74% of a servo's
 strength; opening the mouth while it rests on the floor pushes the mouth servo to its cap.
 
-Stronger hips: `--sts3250 hips` swaps the two hip pitch servos for the Feetech STS3250 (about 4.9 N*m,
-same size and bus). The hips then peak at 42% while walking (73% before) and 56% in the rear-up
+Stronger hips (the default now): the two hip pitch servos are the Feetech STS3250 (about 4.9 N*m,
+same size and bus); `--sts3250 none` makes them STS3215 again. The hips then peak at 42% while walking (73% before) and 56% in the rear-up
 (98% before). `--sts3250 hips_knees` also swaps the knees (42% -> 24%); nothing else changes.
 
-Gears: `--gear 2` puts a 1:2 gear after each hip pitch servo (twice the torque, half the speed). The
+Gears (not used; STS3250 was chosen instead): `--gear 2` puts a 1:2 gear after each hip pitch servo (twice the torque, half the speed). The
 sim includes the servo's torque-speed curve (less torque the faster it turns), so gearing also costs
 speed: hips peak at 39% while walking and 50% in the rear-up, but it walks 40 cm in 20 s instead of 52.
 With 1:1.5: 51% and 67%, 44 cm. Printed gears also add backlash (play), which the sim leaves out.

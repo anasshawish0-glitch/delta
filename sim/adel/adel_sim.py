@@ -11,7 +11,7 @@ each of the 15 servos (STS3215, 2.8 N*m max) is working.
     python adel_sim.py --video a.mp4   no window: render a video of the physics shapes (needs ffmpeg)
     python adel_sim.py --pretty a.mp4  no window: render it with its skin: rears up, roars, walks (needs ffmpeg)
     python adel_sim.py --show          no window: the rear-up show in 10 random worlds
-    add --sts3250 hips (or hips_knees) to any of these: those servos become the stronger STS3250
+    the hip pitch servos are STS3250 (the rest STS3215); --sts3250 none / hips_knees changes that
     add --gear 2 to any of these: a 1:2 gear after each hip pitch servo (2x torque, half the speed)
     python adel_sim.py --search        no window: try many gait settings and print the best ones
 """
@@ -27,10 +27,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 XML = os.path.join(HERE, "adel.xml")
 MAX_TORQUE = 2.8   # N*m, STS3215 at 12 V (about 2.9 stall), the actuators are capped here
 STS3250 = 4.9      # N*m, Feetech STS3250 at 12 V (about 50 kg*cm), same size and bus as the STS3215
-STRONG = {}        # servos swapped for STS3250: name -> cap (N*m); --sts3250 fills this
+STRONG = {"hip_pitch_l": STS3250, "hip_pitch_r": STS3250}   # servos that are STS3250: name -> cap (N*m)
 NO_LOAD_SPEED = 6.0  # rad/s, about 0.17 s per 60 deg: a servo has less torque the faster it turns
 GEAR = {}          # extra gearing after the servo: name -> ratio (2 = twice the torque, half the speed); --gear
-STRONG_SETS = {"hips": ["hip_pitch_l", "hip_pitch_r"],
+STRONG_SETS = {"none": [], "hips": ["hip_pitch_l", "hip_pitch_r"],
                "hips_knees": ["hip_pitch_l", "hip_pitch_r", "knee_l", "knee_r"]}
 
 # standing pose (rad): legs bent, neck down so the jaw rests on the floor, tail down to the floor
@@ -393,11 +393,12 @@ if __name__ == "__main__":
     ap.add_argument("--video")
     ap.add_argument("--pretty")
     ap.add_argument("--show", action="store_true")
-    ap.add_argument("--sts3250", choices=list(STRONG_SETS), help="swap these servos for the stronger STS3250")
+    ap.add_argument("--sts3250", choices=list(STRONG_SETS), help="which servos are the stronger STS3250 (default: hips)")
     ap.add_argument("--gear", type=float, help="gear ratio after the hip pitch servos, e.g. 1.5 or 2")
     ap.add_argument("--seed", type=int)
     a = ap.parse_args()
     if a.sts3250:
+        STRONG.clear()
         STRONG.update({n: STS3250 for n in STRONG_SETS[a.sts3250]})
     if a.gear:
         GEAR.update({n: a.gear for n in STRONG_SETS["hips"]})
