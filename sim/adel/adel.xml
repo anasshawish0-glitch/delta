@@ -73,12 +73,38 @@
         </body>
       </body>
 
-      <!-- tail: yaw then pitch at the root; the tip is a skid that drags on the floor -->
+      <!-- tail: a spine of 6 vertebrae. Two servos at the root (yaw, pitch) aim it; the other joints
+           are passive springs (printed TPU spine or vertebrae on an elastic cord), so it bends and drags
+           like a real tail. Every vertebra slides on the floor. -->
       <body name="tail" pos="-0.045 0 0">
         <joint name="tail_yaw" axis="0 0 1" range="-0.7 0.7"/>
         <joint name="tail_pitch" axis="0 1 0" range="-1.4 0.5"/>
-        <geom name="tail" type="capsule" fromto="0 0 0 -0.32 0 0" size="0.016" mass="0.2"/>
-        <geom name="tail_tip" class="skid" type="sphere" pos="-0.32 0 0" size="0.016" mass="0.01"/>
+        <geom name="tail" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0180" mass="0.0462"/>
+        <body name="tail2" pos="-0.0550 0 0">
+          <joint name="vert_pitch2" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+          <joint name="vert_yaw2" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+          <geom name="tail2" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0160" mass="0.0410"/>
+          <body name="tail3" pos="-0.0550 0 0">
+            <joint name="vert_pitch3" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+            <joint name="vert_yaw3" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+            <geom name="tail3" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0140" mass="0.0359"/>
+            <body name="tail4" pos="-0.0550 0 0">
+              <joint name="vert_pitch4" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+              <joint name="vert_yaw4" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+              <geom name="tail4" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0120" mass="0.0308"/>
+              <body name="tail5" pos="-0.0550 0 0">
+                <joint name="vert_pitch5" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+                <joint name="vert_yaw5" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+                <geom name="tail5" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0100" mass="0.0256"/>
+                <body name="tail6" pos="-0.0550 0 0">
+                  <joint name="vert_pitch6" axis="0 1 0" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+                  <joint name="vert_yaw6" axis="0 0 1" range="-0.6 0.6" stiffness="1.5" damping="0.05"/>
+                  <geom name="tail_tip" class="skid" type="capsule" fromto="0 0 0 -0.0550 0 0" size="0.0080" mass="0.0205"/>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
       </body>
 
       <!-- legs: hip roll, hip pitch, knee, ankle -->
