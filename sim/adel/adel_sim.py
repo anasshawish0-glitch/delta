@@ -12,6 +12,7 @@ each of the 15 servos (STS3215, 2.8 N*m max) is working.
     python adel_sim.py --pretty a.mp4  no window: render it with its skin: rears up, roars, walks (needs ffmpeg)
     python adel_sim.py --show          no window: the rear-up show in 10 random worlds
     the hip pitch servos are STS3250 (the rest STS3215); --sts3250 none / hips_knees changes that
+    add --turn 0.35 (left) or --turn -0.35 (right) to any of these: it turns while walking (hip yaw servos)
     add --gear 2 to any of these: a 1:2 gear after each hip pitch servo (2x torque, half the speed)
     python adel_sim.py --search        no window: try many gait settings and print the best ones
 """
@@ -45,6 +46,7 @@ GAIT = dict(
     tail_sway=0.3,   # rad tail yaw that helps move the weight over the standing foot
     waist_sway=0.3,  # rad waist yaw (the heavy side-to-side sway)
     head_lift=0.5,   # rad neck lift while the body is pushed forward (unloads the chin)
+    turn=0.0,        # rad hip yaw per step (needs the hip yaw servos): + turns left, - right
 )
 
 
@@ -75,6 +77,9 @@ def gait_targets(t, g, ramp=1.0):
         out[f"knee_{side}"] = knee
         out[f"ankle_{side}"] = -(hip[side] + knee)            # keep the sole level with the body
         out[f"hip_roll_{side}"] = ramp * g["shift"] * s        # body over the foot that stays down
+    # turning: each foot lands turned and twists back while it pushes, so the body turns
+    out["hip_yaw_l"] = -ramp * g.get("turn", 0.0) * c
+    out["hip_yaw_r"] = ramp * g.get("turn", 0.0) * c
     out["tail_yaw"] = ramp * g["tail_sway"] * s
     out["waist_yaw"] = -ramp * g["waist_sway"] * s
     out["neck_pitch"] = STAND["neck_pitch"] - ramp * g["head_lift"] * (0.5 - 0.5 * math.cos(2 * phi))
@@ -395,11 +400,14 @@ if __name__ == "__main__":
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--sts3250", choices=list(STRONG_SETS), help="which servos are the stronger STS3250 (default: hips)")
     ap.add_argument("--gear", type=float, help="gear ratio after the hip pitch servos, e.g. 1.5 or 2")
+    ap.add_argument("--turn", type=float, help="turn while walking, rad of hip yaw per step (e.g. 0.35 left, -0.35 right)")
     ap.add_argument("--seed", type=int)
     a = ap.parse_args()
     if a.sts3250:
         STRONG.clear()
         STRONG.update({n: STS3250 for n in STRONG_SETS[a.sts3250]})
+    if a.turn:
+        GAIT["turn"] = a.turn
     if a.gear:
         GEAR.update({n: a.gear for n in STRONG_SETS["hips"]})
     if a.search:

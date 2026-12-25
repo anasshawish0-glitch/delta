@@ -1,14 +1,14 @@
 # Adel in MuJoCo
 
 A first physics model of a wyvern-like Souls beast (inspired by Adel, Baron of Night): about 72 cm
-from snout to tail tip and 2.3 kg, standing on **two legs, the mouth and the tail tip**. It can also rear up
+from snout to tail tip and 2.4 kg, standing on **two legs, the mouth and the tail tip**. It can also rear up
 on the two legs and the tail (3 points) with the head in the air, and roar. The wings are
-for show. 15 servos modelled on the Feetech STS3215 at 12 V (capped at 2.8 N*m), except the two hip pitch
+for show. 17 servos modelled on the Feetech STS3215 at 12 V (capped at 2.8 N*m), except the two hip pitch
 servos, which are the stronger STS3250 (about 4.9 N*m).
 
 | Part | Servos |
 |------|--------|
-| Legs: hip roll, hip pitch, knee, ankle (x2) | 8 |
+| Legs: hip yaw (turns the leg, like Open Duck Mini), hip roll, hip pitch, knee, ankle (x2) | 10 |
 | Neck pitch, two joints (chin on the floor, or head raised when it rears up) | 2 |
 | Mouth: split down the middle, the left and right halves open sideways together | 1 |
 | Tail yaw and pitch at the root; the tail is a 6-vertebra spine with passive spring joints that drags on the floor | 2 |
@@ -24,6 +24,7 @@ servos, which are the stronger STS3250 (about 4.9 N*m).
     python adel_sim.py --test       # no window: how far it walks in 20 s, load on each contact, servo loads
     python adel_sim.py --search     # no window: tries many gait settings and lists the best
     python adel_sim.py --pretty a.mp4  # no window: video with its skin: rears up, roars, comes down, walks (needs ffmpeg)
+    python adel_sim.py --turn 0.35  # walks and turns left (-0.35: right), with the hip yaw servos
     python adel_sim.py --show       # no window: the rear-up show in 10 random worlds (with pushes), does it stay up?
 
 The viewer shows the contact points (where it touches the floor), the force on each one, and the
@@ -31,7 +32,7 @@ centre of mass.
 
 ## What is in it
 
-- `adel.xml`: the robot (MuJoCo model): bodies, masses, joints, the 15 servos.
+- `adel.xml`: the robot (MuJoCo model): bodies, masses, joints, the 17 servos.
 - The skin (jaws with teeth, red mouth, glowing eyes, back and tail spikes, folded wings, claws) is
   drawn only: no mass and no collisions, so it does not change the physics. In the viewer, press 0
   to hide the physics shapes and see only the skin.
@@ -44,7 +45,12 @@ centre of mass.
   `SHOW` holds the timing of the rear-up: feet forward under the body, tail pressed down, then the
   neck lifts the head about 20 cm off the floor.
 
-Results now: walks about 52 cm in 20 s; stays up in 8 of 8 random worlds while walking and in 10 of
+Hip yaw: `python build_adel.py --no-hip-yaw` builds the older 15-servo legs (4 per leg). With hip yaw the
+whole leg keeps the same length (the yaw servo sits partly inside the hips, the thigh is shorter). It walks
+55 cm in 20 s (52 with 4 per leg) and turns about 105 degrees in 17 s while walking (`--turn 0.35`),
+staying up in 5 of 5 random worlds; the yaw servos peak at about 51%.
+
+Results with 4 servos per leg: walks about 52 cm in 20 s; stays up in 8 of 8 random worlds while walking and in 10 of
 10 for the whole rear-up show (both with pushes). Walking needs at most about 74% of a servo's
 strength; opening the mouth while it rests on the floor pushes the mouth servo to its cap.
 
